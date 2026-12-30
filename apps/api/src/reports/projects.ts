@@ -1,5 +1,6 @@
 import { Prisma } from '@trova/db';
-import { currencyDecimals } from '@trova/money';
+import { add, currencyDecimals } from '@trova/money';
+import { EXPIRY_WARNING_DAYS } from '../projects/guarantees.service.js';
 import { loginName } from '../auth/staff.js';
 import { BILLS, percent } from './sql.js';
 import { MANY, type ReportDef, type ReportInput, type Row } from './types.js';
@@ -575,6 +576,280 @@ const subcontracts: ReportDef = {
   },
 };
 
+/** What building a site adds: change orders, item budgets, estimates, guarantees and the diary. */
+const money = (q: ReportInput, value: Prisma.Sql) =>
+  Prisma.sql`round(${value}, ${currencyDecimals(q.currency)}::int)`;
+
+/**
+ * Each project's expense journal lines that stand: the same rule as the budget screen
+ * (projects/line-budgets.service.ts), where a reversed entry and its reversal both drop out.
+ */
+const COSTS = Prisma.sql`(
+  SELECT p.id AS project_id, l.id AS journal_line_id, l.debit_base - l.credit_base AS amount
+    FROM projects p
+    JOIN journal_lines l ON l.tenant_id = p.tenant_id AND l.cost_center_id = p.cost_center_id
+    JOIN journal_entries e ON e.tenant_id = l.tenant_id AND e.id = l.entry_id
+    JOIN accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+   WHERE e.status = 'posted' AND e.reversal_of_id IS NULL AND a.type = 'expense'
+     AND l.debit_base <> l.credit_base
+     AND NOT EXISTS (
+       SELECT 1 FROM stock_adjustment_reversals r
+         JOIN stock_adjustments s ON s.id = r.adjustment_id
+        WHERE e.id IN (r.journal_entry_id, s.journal_entry_id))
+)`;
+
+/** What each contract line amounts to, one figure per line as the screens round it. */
+const CONTRACT = (q: ReportInput) => Prisma.sql`(
+  SELECT project_id, sum(${money(q, Prisma.sql`qty * unit_price`)}) AS value
+    FROM project_contract_lines GROUP BY project_id
+)`;
+
+const budgetItems: ReportDef = {
+  id: 'proj-budget-items',
+  module: 'projects',
+  needs: [...MONEY],
+  period: 'now',
+  company: true,
+  most: MANY,
+  sums: ['budget', 'actual'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      WITH costs AS ${COSTS},
+      shares AS (
+        -- A share of a line that no longer stands counts for nothing.
+        SELECT s.project_id, s.contract_line_id, sum(s.amount) AS amount
+          FROM project_line_costs s
+          JOIN costs c ON c.project_id = s.project_id AND c.journal_line_id = s.journal_line_id
+         GROUP BY s.project_id, s.contract_line_id
+      ), items AS (
+        SELECT l.project_id, l.line_no, l.description,
+               ${money(q, Prisma.sql`l.qty * l.unit_cost`)} AS budget,
+               coalesce(s.amount, 0) AS actual
+          FROM project_contract_lines l
+          LEFT JOIN shares s ON s.project_id = l.project_id AND s.contract_line_id = l.id
+      ), unallocated AS (
+        SELECT c.project_id,
+               sum(c.amount)
+                 - coalesce((SELECT sum(amount) FROM shares s WHERE s.project_id = c.project_id), 0)
+                 AS amount
+          FROM costs c
+         WHERE EXISTS (SELECT 1 FROM project_contract_lines l WHERE l.project_id = c.project_id)
+         GROUP BY c.project_id
+      )
+      SELECT ${PROJECT}, x.kind, x.item,
+             round(x.budget, 2)::text AS budget,
+             round(x.actual, 2)::text AS actual,
+             CASE WHEN x.budget IS NOT NULL THEN round(x.budget - x.actual, 2)::text END
+               AS remaining,
+             ${percent(Prisma.sql`x.actual`, Prisma.sql`x.budget`)} AS used
+        FROM (
+          SELECT project_id, 'item' AS kind, description AS item, budget, actual, line_no
+            FROM items
+          UNION ALL
+          SELECT project_id, 'unallocated', NULL, NULL, amount, NULL
+            FROM unallocated WHERE amount <> 0
+        ) x
+        JOIN projects p ON p.id = x.project_id
+       ORDER BY p.code, x.line_no NULLS LAST
+       LIMIT ${MANY + 1}::int`;
+    return { rows };
+  },
+};
+
+const estimateActual: ReportDef = {
+  id: 'proj-estimate-actual',
+  module: 'projects',
+  needs: [...MONEY, NAMES],
+  period: 'now',
+  company: true,
+  most: MANY,
+  sums: ['estimatedCost', 'actual', 'remaining', 'estimatedValue', 'contract'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      WITH costs AS (
+        SELECT project_id, sum(amount) AS amount FROM ${COSTS} c GROUP BY project_id
+      ), priced AS (
+        SELECT estimate_id,
+               sum(${money(q, Prisma.sql`qty * unit_cost`)}) AS cost,
+               sum(${money(q, Prisma.sql`qty * unit_price`)}) AS value
+          FROM project_estimate_lines GROUP BY estimate_id
+      )
+      SELECT ${PROJECT}, e.number, c.name_ar AS customer, p.status::text AS status,
+             round(coalesce(x.cost, 0), 2)::text AS "estimatedCost",
+             round(coalesce(k.amount, 0), 2)::text AS actual,
+             round(coalesce(x.cost, 0) - coalesce(k.amount, 0), 2)::text AS remaining,
+             ${percent(Prisma.sql`coalesce(k.amount, 0)`, Prisma.sql`x.cost`)} AS used,
+             round(coalesce(x.value, 0), 2)::text AS "estimatedValue",
+             round(coalesce(t.value, 0), 2)::text AS contract
+        FROM project_estimates e
+        JOIN projects p ON p.tenant_id = e.tenant_id AND p.id = e.project_id
+        JOIN customers c ON c.tenant_id = e.tenant_id AND c.id = e.customer_id
+        LEFT JOIN priced x ON x.estimate_id = e.id
+        LEFT JOIN costs k ON k.project_id = p.id
+        LEFT JOIN ${CONTRACT(q)} t ON t.project_id = p.id
+       WHERE e.status = 'converted'
+       ORDER BY p.code
+       LIMIT ${MANY + 1}::int`;
+    return { rows };
+  },
+};
+
+const estimates: ReportDef = {
+  id: 'proj-estimates',
+  module: 'projects',
+  needs: [...MONEY, NAMES],
+  period: 'range',
+  company: true,
+  most: MANY,
+  sums: ['cost', 'value', 'margin'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      WITH priced AS (
+        SELECT estimate_id,
+               sum(${money(q, Prisma.sql`qty * unit_cost`)}) AS cost,
+               sum(${money(q, Prisma.sql`qty * unit_price`)}) AS value
+          FROM project_estimate_lines GROUP BY estimate_id
+      )
+      SELECT e.number, to_char(e.date, 'YYYY-MM-DD') AS date, c.name_ar AS customer, e.title,
+             to_char(e.valid_until, 'YYYY-MM-DD') AS "validUntil",
+             CASE WHEN e.status = 'open' AND e.valid_until < ${q.today}::date THEN 'expired'
+                  ELSE e.status END AS status,
+             round(coalesce(x.cost, 0), 2)::text AS cost,
+             round(coalesce(x.value, 0), 2)::text AS value,
+             round(coalesce(x.value, 0) - coalesce(x.cost, 0), 2)::text AS margin,
+             ${percent(Prisma.sql`x.value - x.cost`, Prisma.sql`x.value`)} AS "marginRate"
+        FROM project_estimates e
+        JOIN customers c ON c.tenant_id = e.tenant_id AND c.id = e.customer_id
+        LEFT JOIN priced x ON x.estimate_id = e.id
+       WHERE e.date BETWEEN ${q.from}::date AND ${q.to}::date
+       ORDER BY e.date, e.number
+       LIMIT ${MANY + 1}::int`;
+    return { rows };
+  },
+};
+
+const changes: ReportDef = {
+  id: 'proj-changes',
+  module: 'projects',
+  needs: [...MONEY],
+  period: 'range',
+  company: true,
+  most: MANY,
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT ${PROJECT}, o.number, to_char(o.date, 'YYYY-MM-DD') AS date, o.title, o.reference,
+             o.status,
+             to_char(o.approved_at AT TIME ZONE ${q.timezone}, 'YYYY-MM-DD') AS "approvedOn",
+             round(o.value, 2)::text AS value
+        FROM project_change_orders o
+        JOIN projects p ON p.tenant_id = o.tenant_id AND p.id = o.project_id
+       WHERE o.date BETWEEN ${q.from}::date AND ${q.to}::date
+       ORDER BY o.date, p.code, o.number
+       LIMIT ${MANY + 1}::int`;
+    const total = (status: string) =>
+      add('0', ...rows.filter((r) => r.status === status).map((r) => String(r.value)));
+    return { rows, figures: { approved: total('approved'), draft: total('draft') } };
+  },
+};
+
+const contractChanges: ReportDef = {
+  id: 'proj-contract-changes',
+  module: 'projects',
+  needs: [...MONEY],
+  period: 'now',
+  company: true,
+  most: MANY,
+  sums: ['original', 'approved', 'revised', 'draft'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      WITH orders AS (
+        SELECT project_id,
+               count(*) FILTER (WHERE status = 'approved')::int AS approved_count,
+               count(*) FILTER (WHERE status = 'draft')::int AS draft_count,
+               coalesce(sum(value) FILTER (WHERE status = 'approved'), 0) AS approved,
+               coalesce(sum(value) FILTER (WHERE status = 'draft'), 0) AS draft
+          FROM project_change_orders GROUP BY project_id
+      )
+      SELECT ${PROJECT},
+             round(coalesce(t.value, 0) - o.approved, 2)::text AS original,
+             o.approved_count AS "approvedCount",
+             round(o.approved, 2)::text AS approved,
+             round(coalesce(t.value, 0), 2)::text AS revised,
+             ${percent(Prisma.sql`o.approved`, Prisma.sql`t.value - o.approved`)} AS change,
+             o.draft_count AS "draftCount",
+             round(o.draft, 2)::text AS draft
+        FROM orders o
+        JOIN projects p ON p.id = o.project_id
+        LEFT JOIN ${CONTRACT(q)} t ON t.project_id = p.id
+       ORDER BY p.code
+       LIMIT ${MANY + 1}::int`;
+    return { rows };
+  },
+};
+
+const guarantees: ReportDef = {
+  id: 'proj-guarantees',
+  module: 'projects',
+  needs: [...MONEY],
+  period: 'now',
+  company: true,
+  most: MANY,
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT ${PROJECT}, g.type, g.bank, g.number, g.beneficiary,
+             round(g.amount, 2)::text AS amount,
+             to_char(g.issue_date, 'YYYY-MM-DD') AS "issueDate",
+             to_char(g.expiry_date, 'YYYY-MM-DD') AS "expiryDate",
+             CASE WHEN g.status = 'active' THEN g.expiry_date - ${q.today}::date END AS "daysLeft",
+             CASE WHEN g.status <> 'active' THEN g.status
+                  WHEN g.expiry_date < ${q.today}::date THEN 'expired'
+                  WHEN g.expiry_date - ${q.today}::date <= ${EXPIRY_WARNING_DAYS} THEN 'expiring'
+                  ELSE 'active' END AS state
+        FROM project_guarantees g
+        LEFT JOIN projects p ON p.tenant_id = g.tenant_id AND p.id = g.project_id
+       ORDER BY g.status <> 'active', g.expiry_date, g.bank, g.number
+       LIMIT ${MANY + 1}::int`;
+    const total = (...states: string[]) =>
+      add(
+        '0',
+        ...rows.filter((r) => states.includes(String(r.state))).map((r) => String(r.amount)),
+      );
+    return {
+      rows,
+      figures: {
+        outstanding: total('active', 'expiring', 'expired'),
+        expiring: total('expiring'),
+        expired: total('expired'),
+      },
+    };
+  },
+};
+
+const siteResources: ReportDef = {
+  id: 'proj-site-resources',
+  module: 'projects',
+  needs: [...SEES],
+  period: 'range',
+  company: true,
+  most: MANY,
+  sums: ['total'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT ${PROJECT}, l.kind, l.name AS resource, count(DISTINCT g.date)::int AS days,
+             sum(l.count)::int AS total,
+             round(sum(l.count)::numeric / count(DISTINCT g.date), 2)::text AS average,
+             round(sum(l.hours), 2)::text AS hours
+        FROM project_site_log_lines l
+        JOIN project_site_logs g ON g.tenant_id = l.tenant_id AND g.id = l.log_id
+        JOIN projects p ON p.tenant_id = g.tenant_id AND p.id = g.project_id
+       WHERE g.date BETWEEN ${q.from}::date AND ${q.to}::date
+       GROUP BY p.id, p.code, p.name, l.kind, l.name
+       ORDER BY p.code, l.kind DESC, sum(l.count) DESC, l.name
+       LIMIT ${MANY + 1}::int`;
+    return { rows };
+  },
+};
+
 export const PROJECTS_REPORTS: readonly ReportDef[] = [
   progress,
   milestones,
@@ -588,4 +863,11 @@ export const PROJECTS_REPORTS: readonly ReportDef[] = [
   unbilled,
   receivables,
   subcontracts,
+  budgetItems,
+  estimateActual,
+  estimates,
+  changes,
+  contractChanges,
+  guarantees,
+  siteResources,
 ];
