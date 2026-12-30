@@ -6220,6 +6220,8 @@ model HtlSettings {
   /// A municipality or service fee added on the room price (e.g. Saudi lodging fee).
   feePercent    Decimal @default(0) @map("fee_percent") @db.Decimal(5, 2)
   feeName       String? @map("fee_name")
+  /// Nights priced as weekend nights: 0 = Sunday … 6 = Saturday.
+  weekendDays   Int[]   @default([4, 5]) @map("weekend_days")
 
   @@map("htl_settings")
 }
@@ -6229,6 +6231,7 @@ model HtlRoomType {
   tenantId     String   @map("tenant_id") @db.Uuid
   name         String
   nightlyPrice Decimal  @map("nightly_price") @db.Decimal(20, 6)
+  weekendPrice Decimal? @map("weekend_price") @db.Decimal(20, 6)
   maxGuests    Int      @default(2) @map("max_guests")
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -6236,6 +6239,21 @@ model HtlRoomType {
   @@unique([tenantId, id])
   @@unique([tenantId, name])
   @@map("htl_room_types")
+}
+
+model HtlSeason {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  typeId       String   @map("type_id") @db.Uuid
+  name         String
+  fromDay      DateTime @map("from_day") @db.Date
+  toDay        DateTime @map("to_day") @db.Date
+  price        Decimal  @db.Decimal(20, 6)
+  weekendPrice Decimal? @map("weekend_price") @db.Decimal(20, 6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([tenantId, typeId, fromDay])
+  @@map("htl_seasons")
 }
 
 model HtlRoom {
@@ -6265,6 +6283,8 @@ model HtlReservation {
   arrival      DateTime  @db.Date
   departure    DateTime  @db.Date
   nightlyRate  Decimal   @map("nightly_rate") @db.Decimal(20, 6)
+  /// The price of each night ("2027-01-01": "250") of a booking priced from the list; null = one rate.
+  nightRates   Json?     @map("night_rates")
   taxCodeId    String    @map("tax_code_id") @db.Uuid
   adults       Int       @default(1)
   children     Int       @default(0)

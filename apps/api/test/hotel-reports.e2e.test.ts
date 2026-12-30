@@ -237,6 +237,8 @@ describe('hotel reports', () => {
     ]);
     expect(Number(staying.totals.balance)).toBe(860.25);
 
+    const sources = await read(s, 'hotel-sources');
+    expect(sources.rows).toMatchObject([{ source: 'غير محدد' }]);
     const lost = await read(s, 'hotel-lost');
     expect(lost.rows.find((r) => r.status === 'cancelled')).toMatchObject({
       nights: 3,
@@ -315,7 +317,7 @@ describe('hotel reports', () => {
       await get(plain, `/v1/reports/${id}?${TODAY}`).expect(NAMED.includes(id) ? 403 : 200);
       expect((await read(other.s, id)).rows).toEqual([]);
     }
-    expect(IDS).toHaveLength(11);
+    expect(IDS).toHaveLength(12);
 
     // An ordinary receipt, part set against a stay: handing back the rest is not the desk's money.
     await post(s, '/v1/sales/receipts', {

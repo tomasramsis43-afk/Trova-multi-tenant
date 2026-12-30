@@ -59,4 +59,8 @@ export const hotelReports: Dictionary = {
   'من سجل دخوله في الفترة حسب الجنسية كما كُتبت عند الاستقبال، وليالي كل نزيل من إقامته كاملة.':
     'Guests checked in during the period by nationality as written at the desk; each guest counts the nights of the whole stay.',
   'ليالي النزلاء': 'Guest nights',
+  'مصادر الحجز': 'Booking sources',
+  'الحجوزات التي يقع وصولها في الفترة حسب مصدرها، وليالي ما لم يُلغَ منها وقيمته شاملة الضريبة.':
+    'Bookings arriving in the period by source, with the nights and tax-inclusive value of those not cancelled.',
+  'الملغاة ولم يحضر': 'Cancelled and no-show',
 };

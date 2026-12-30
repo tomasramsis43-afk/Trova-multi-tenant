@@ -5,6 +5,7 @@ import { toDate } from '../accounting/dates.js';
 import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { audit, iso, nightsBetween, plusDays, type Ctx } from './common.js';
+import { dayText, type NightRates } from './pricing.js';
 
 const LONGEST = 366;
 
@@ -32,7 +33,14 @@ export class HotelReportsService {
         OR: [{ departure: { gt: from } }, { status: 'checked_in' }],
         ...branchWhere(scope),
       },
-      select: { roomId: true, status: true, arrival: true, departure: true, nightlyRate: true },
+      select: {
+        roomId: true,
+        status: true,
+        arrival: true,
+        departure: true,
+        nightlyRate: true,
+        nightRates: true,
+      },
     });
     let nights = 0;
     let rateSum = '0';
@@ -40,8 +48,13 @@ export class HotelReportsService {
     for (const s of stays) {
       // A guest who stayed past their day is still sleeping here.
       const end = s.status === 'checked_in' && today > s.departure ? today : s.departure;
-      const n = nightsBetween(s.arrival > from ? s.arrival : from, end < after ? end : after);
-      for (let i = 0; i < n; i++) rateSum = add(rateSum, s.nightlyRate.toFixed());
+      const first = s.arrival > from ? s.arrival : from;
+      const n = nightsBetween(first, end < after ? end : after);
+      const listed = s.nightRates as NightRates | null;
+      for (let i = 0; i < n; i++) {
+        const rate = listed?.[dayText(plusDays(first, i))] ?? s.nightlyRate.toFixed();
+        rateSum = add(rateSum, rate);
+      }
       nights += Math.max(n, 0);
       if (n > 0) sold.add(s.roomId);
     }

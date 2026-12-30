@@ -24,6 +24,7 @@ import {
   plusDays,
   type Ctx,
 } from './common.js';
+import { listRates, priceList, rateRuns, ratesOfStay, type NightRates } from './pricing.js';
 
 type Reservation = Awaited<ReturnType<typeof lockReservation>>;
 
@@ -91,6 +92,22 @@ export class StayMoneyService {
     return compare(left, '0') > 0;
   }
 
+  private async rates(tx: TenantTx, r: Reservation, departure: Date): Promise<string[]> {
+    const stored = r.nightRates as NightRates | null;
+    const room = await tx.htlRoom.findUniqueOrThrow({
+      where: { id: r.roomId },
+      select: { typeId: true },
+    });
+    return ratesOfStay(
+      stored,
+      r.nightlyRate.toFixed(),
+      r.arrival,
+      nightsBetween(r.arrival, departure),
+      stored ? await priceList(tx) : null,
+      room.typeId,
+    );
+  }
+
   private async bill(tx: TenantTx, r: Reservation, departure: Date) {
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
     const settings = await tx.htlSettings.findFirst();
@@ -98,8 +115,7 @@ export class StayMoneyService {
       where: { reservationId: r.id, voided: false },
     });
     return billOf({
-      nights: nightsBetween(r.arrival, departure),
-      rate: r.nightlyRate.toFixed(),
+      rates: await this.rates(tx, r, departure),
       charges: charges.map((c) => ({ qty: c.qty.toFixed(), unitPrice: c.unitPrice.toFixed() })),
       feePercent: settings?.feePercent.toFixed() ?? '0',
       currency: baseCurrency,
@@ -310,7 +326,9 @@ export class StayMoneyService {
       date: toDate(await companyDay(tx, ctx.tenantId)),
       memo: `حجز ${r.number}، غرفة ${room.number}`,
       lines: [
-        line(roomItem, `إقامة غرفة ${room.number}`, String(bill.nights), r.nightlyRate.toFixed()),
+        ...rateRuns(await this.rates(tx, r, departure)).map((run) =>
+          line(roomItem, `إقامة غرفة ${room.number}`, String(run.nights), run.rate),
+        ),
         ...charges.map((c) =>
           line(serviceItem!, c.description, c.qty.toFixed(), c.unitPrice.toFixed()),
         ),
@@ -484,9 +502,30 @@ export class StayMoneyService {
       });
       receiptId = receipt.id;
     }
+    // A listed booking keeps the nights that were billed, so reports read them as invoiced.
+    let nightRates: NightRates | undefined;
+    if (r.nightRates) {
+      const { typeId } = await tx.htlRoom.findUniqueOrThrow({
+        where: { id: r.roomId },
+        select: { typeId: true },
+      });
+      nightRates = listRates(
+        await priceList(tx),
+        typeId,
+        r.arrival,
+        nightsBetween(r.arrival, departure),
+        r.nightRates as NightRates,
+      );
+    }
     await tx.htlReservation.update({
       where: { id },
-      data: { status: 'checked_out', checkedOutAt: new Date(), departure, invoiceId: draft.id },
+      data: {
+        status: 'checked_out',
+        checkedOutAt: new Date(),
+        departure,
+        invoiceId: draft.id,
+        ...(nightRates ? { nightRates } : {}),
+      },
       select: { id: true },
     });
     await tx.htlRoom.update({

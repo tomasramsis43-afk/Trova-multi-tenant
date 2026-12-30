@@ -103,9 +103,26 @@ export default function StayPage() {
                 {tr(STATUS_TEXT[s.status].text)}
               </span>{' '}
               {tr('الغرفة {room}', { room: s.room })} · {formatDate(s.arrival)} ←{' '}
-              {formatDate(s.departure)} · {formatAmount(s.nightlyRate)} {tr('لليلة')}
+              {formatDate(s.departure)} ·{' '}
+              {new Set(s.nightRates?.map((n) => n.rate)).size > 1
+                ? tr('تختلف الأسعار بين الليالي')
+                : `${formatAmount(s.nightRates?.[0]?.rate ?? s.nightlyRate)} ${tr('لليلة')}`}
               {s.phone ? ` · ${s.phone}` : ''}
             </p>
+            {new Set(s.nightRates?.map((n) => n.rate)).size > 1 ? (
+              <ul className="t-muted">
+                {s.nightRates!.map((n) => (
+                  <li key={n.day}>
+                    {formatDate(n.day)} · {formatAmount(n.rate)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {s.source ? (
+              <p className="t-muted">
+                {tr('المصدر')}: {tr(s.source)}
+              </p>
+            ) : null}
             {s.notes ? <p className="t-muted">{s.notes}</p> : null}
             {manage && active ? (
               <div className="t-row">

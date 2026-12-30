@@ -10,7 +10,7 @@ import { QuickCustomer } from '../journey/quick-customer';
 import { DialogButtons, useLoad } from '../purchases/common';
 import { CUSTOMERS, type Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { HOTEL, type FreeRoom, type Options } from './data';
+import { HOTEL, SOURCES, type FreeRoom, type Options } from './data';
 import { isMoney, useSave } from './dialogs';
 
 const matches = (c: Customer, q: string) =>
@@ -57,6 +57,7 @@ export function BookDialog({
   const [taxCodeId, setTax] = useState(options.saleTaxId ?? options.taxCodes[0]?.id ?? '');
   const [adults, setAdults] = useState('1');
   const [notes, setNotes] = useState('');
+  const [source, setSource] = useState('');
   const { busy, error, save } = useSave(onSaved);
   const valid_period = arrival >= today && departure > arrival;
   const free = useLoad(
@@ -68,14 +69,14 @@ export function BookDialog({
     HOTEL_ERRORS,
   );
   const chosen = free.data?.find((r) => r.id === room);
-  const price = rate !== '' ? latin(rate) : (chosen?.nightlyPrice ?? '');
+  // Empty means the price list: each night at its own weekday or season price.
+  const price = latin(rate);
   const valid =
     valid_period &&
     chosen !== undefined &&
     customerId !== '' &&
     taxCodeId !== '' &&
-    isMoney(price) &&
-    Number(price) > 0;
+    (rate === '' || (isMoney(price) && Number(price) > 0));
 
   return (
     <Dialog
@@ -95,7 +96,8 @@ export function BookDialog({
                   customerId,
                   arrival,
                   departure,
-                  nightlyRate: price,
+                  ...(rate === '' ? {} : { nightlyRate: price }),
+                  source: source || null,
                   taxCodeId,
                   adults: Math.min(20, Math.max(1, Number(latin(adults)) || 1)),
                   notes: notes.trim() || null,
@@ -168,11 +170,30 @@ export function BookDialog({
         </>
       )}
       <Field
-        label={tr('سعر الليلة شامل الضريبة')}
+        label={tr('سعر الليلة شامل الضريبة (اختياري)')}
+        hint={tr('اتركه فارغًا للتسعير من قائمة الأسعار حسب اليوم والموسم.')}
         inputMode="decimal"
-        value={rate !== '' ? rate : (chosen?.nightlyPrice ?? '')}
+        value={rate}
         onChange={(e) => setRate(e.target.value)}
       />
+      {chosen && rate === '' ? (
+        <p>
+          {tr('قيمة الإقامة دون الرسوم {amount}', { amount: formatAmount(chosen.total) })}
+          {chosen.varies ? ` · ${tr('تختلف الأسعار بين الليالي')}` : ''}
+        </p>
+      ) : null}
+      <SelectField
+        label={tr('مصدر الحجز')}
+        value={source}
+        onChange={(e) => setSource(e.target.value)}
+      >
+        <option value="">{tr('غير محدد')}</option>
+        {SOURCES.map((s) => (
+          <option key={s} value={s}>
+            {tr(s)}
+          </option>
+        ))}
+      </SelectField>
       <SelectField label={tr('الضريبة')} value={taxCodeId} onChange={(e) => setTax(e.target.value)}>
         {options.taxCodes.map((t) => (
           <option key={t.id} value={t.id}>

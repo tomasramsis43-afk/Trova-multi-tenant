@@ -4,6 +4,7 @@ import { add, div, mul, roundToCurrency } from '@trova/money';
 import { inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { writeAudit } from '../common/audit.js';
 import type { Ctx } from '../restaurant/common.js';
+import { roomTotal } from './pricing.js';
 
 export type { Ctx };
 
@@ -115,18 +116,18 @@ export interface Bill {
  * own tax is in it.
  */
 export function billOf(input: {
-  nights: number;
-  rate: string;
+  /** The price of each night; its length is the number of nights. */
+  rates: string[];
   charges: { qty: string; unitPrice: string }[];
   feePercent: string;
   currency: string;
 }): Bill {
   const { currency } = input;
-  const room = roundToCurrency(mul(input.rate, String(input.nights)), currency);
+  const room = add('0', ...roomTotal(input.rates, currency));
   const services = input.charges.reduce(
     (sum, c) => add(sum, roundToCurrency(mul(c.unitPrice, c.qty), currency)),
     '0',
   );
   const fee = roundToCurrency(div(mul(room, input.feePercent), '100', 6), currency);
-  return { nights: input.nights, room, services, fee, total: add(room, services, fee) };
+  return { nights: input.rates.length, room, services, fee, total: add(room, services, fee) };
 }

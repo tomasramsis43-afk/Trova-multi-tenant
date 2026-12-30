@@ -14,8 +14,18 @@ export interface RoomType {
   id: string;
   name: string;
   nightlyPrice: string;
+  weekendPrice: string | null;
   maxGuests: number;
   isActive: boolean;
+}
+export interface Season {
+  id: string;
+  typeId: string;
+  name: string;
+  from: string;
+  to: string;
+  price: string;
+  weekendPrice: string | null;
 }
 export interface Brief {
   id?: string;
@@ -47,6 +57,8 @@ export interface FreeRoom {
   number: string;
   type: string;
   nightlyPrice: string;
+  total: string;
+  varies: boolean;
   maxGuests: number;
 }
 export type Status = 'booked' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
@@ -86,6 +98,7 @@ export interface Stay extends ReservationRow {
   branchId: string;
   roomId: string;
   customerId: string;
+  nightRates: { day: string; rate: string }[] | null;
   phone: string | null;
   today: string;
   adults: number;
@@ -117,6 +130,9 @@ export const ROOM_STATE: Record<BoardRoom['state'], { text: string; tone: string
   dirty: { text: 'تحتاج تنظيف', tone: 'is-warn' },
   out_of_order: { text: 'خارج الخدمة', tone: 'is-bad' },
 };
+/** Where a booking came from; kept as the desk chose it. */
+export const SOURCES = ['مباشر', 'هاتف', 'واتساب', 'موقع الفندق', 'منصة حجز', 'شركة'];
+
 export const ID_TYPES: Record<Guest['idType'], string> = {
   national: 'هوية وطنية',
   residence: 'إقامة',

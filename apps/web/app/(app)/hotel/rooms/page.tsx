@@ -2,7 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { HOTEL, type Board, type Options, type RoomType } from '../../../../components/hotel/data';
+import {
+  HOTEL,
+  type Board,
+  type Options,
+  type RoomType,
+  type Season,
+} from '../../../../components/hotel/data';
+import { SeasonsPanel, WeekendDays } from '../../../../components/hotel/pricing';
 import { isMoney, useSave } from '../../../../components/hotel/dialogs';
 import { latin } from '../../../../components/inventory/common';
 import { DialogButtons, Pending, useLoad } from '../../../../components/purchases/common';
@@ -16,6 +23,7 @@ import { useSession } from '../../../../lib/session';
 interface Settings {
   feePercent: string;
   feeName: string | null;
+  weekendDays: number[];
 }
 
 export default function HotelRoomsPage() {
@@ -25,13 +33,14 @@ export default function HotelRoomsPage() {
   const [editing, setEditing] = useState<Board['rooms'][number] | null>(null);
   const data = useLoad(
     async () => {
-      const [types, board, options, settings] = await Promise.all([
+      const [types, board, options, settings, seasons] = await Promise.all([
         api<RoomType[]>(`${HOTEL}/room-types`),
         api<Board>(`${HOTEL}/board`),
         api<Options>(`${HOTEL}/options`),
         api<Settings>(`${HOTEL}/settings`),
+        api<Season[]>(`${HOTEL}/seasons`),
       ]);
-      return { types, board, options, settings };
+      return { types, board, options, settings, seasons };
     },
     '',
     HOTEL_ERRORS,
@@ -83,6 +92,9 @@ export default function HotelRoomsPage() {
                 {data.data.types.map((t) => (
                   <li key={t.id}>
                     {t.name} · {formatAmount(t.nightlyPrice)} {tr('لليلة')}
+                    {t.weekendPrice
+                      ? ` · ${tr('نهاية الأسبوع {amount}', { amount: formatAmount(t.weekendPrice) })}`
+                      : ''}
                     {t.isActive ? '' : ` · ${tr('موقوف')}`}{' '}
                     {writable ? (
                       <button
@@ -125,6 +137,13 @@ export default function HotelRoomsPage() {
               )}
             </div>
           </section>
+          <SeasonsPanel
+            types={data.data.types}
+            seasons={data.data.seasons}
+            writable={writable}
+            onSaved={data.reload}
+          />
+          <WeekendDays settings={data.data.settings} writable={writable} onSaved={data.reload} />
           <FeeForm settings={data.data.settings} writable={writable} onSaved={data.reload} />
           {editing ? (
             <EditRoomDialog
@@ -169,8 +188,10 @@ function TypeDialog({
 }) {
   const [name, setName] = useState(type?.name ?? '');
   const [price, setPrice] = useState(type?.nightlyPrice ?? '');
+  const [weekend, setWeekend] = useState(type?.weekendPrice ?? '');
   const { busy, error, save } = useSave(onSaved);
   const p = latin(price);
+  const w = latin(weekend);
   return (
     <Dialog
       title={type ? tr('تعديل نوع الغرف') : tr('نوع غرف جديد')}
@@ -178,12 +199,18 @@ function TypeDialog({
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || !name.trim() || !isMoney(p) || !(Number(p) > 0)}
+          disabled={
+            busy ||
+            !name.trim() ||
+            !isMoney(p) ||
+            !(Number(p) > 0) ||
+            (w !== '' && (!isMoney(w) || !(Number(w) > 0)))
+          }
           onSave={() =>
             void save(() =>
               api(type ? `${HOTEL}/room-types/${type.id}` : `${HOTEL}/room-types`, {
                 method: type ? 'PATCH' : 'POST',
-                body: { name: name.trim(), nightlyPrice: p },
+                body: { name: name.trim(), nightlyPrice: p, weekendPrice: w || null },
               }),
             )
           }
@@ -201,6 +228,12 @@ function TypeDialog({
         inputMode="decimal"
         value={price}
         onChange={(e) => setPrice(e.target.value)}
+      />
+      <Field
+        label={tr('سعر ليلة نهاية الأسبوع (اختياري)')}
+        inputMode="decimal"
+        value={weekend}
+        onChange={(e) => setWeekend(e.target.value)}
       />
     </Dialog>
   );

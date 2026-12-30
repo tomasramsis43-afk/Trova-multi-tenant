@@ -2146,6 +2146,7 @@ describe('everything that did not opt in', () => {
         'scoped HotelController.updateRoom',
         'scoped HotelController.voidCharge',
         'shared FleetController.terms',
+        'shared HotelController.seasons',
         'shared HotelController.settings',
         'shared HotelController.types',
         'scoped RealEstateController.options',

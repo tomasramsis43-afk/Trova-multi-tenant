@@ -6,15 +6,18 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
+import { add } from '@trova/money';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { expectBranch, isDuplicate } from '../restaurant/common.js';
 import { receivingAccounts } from '../sales/receipt.service.js';
-import { audit, deskScope, iso, lockRoom, roomTaken, type Ctx } from './common.js';
+import { audit, deskScope, iso, lockRoom, nightsBetween, roomTaken, type Ctx } from './common.js';
+import { listRates, priceList, roomTotal } from './pricing.js';
 
 export interface TypeInput {
   name?: string;
   nightlyPrice?: string;
+  weekendPrice?: string | null;
   maxGuests?: number;
   isActive?: boolean;
 }
@@ -68,15 +71,23 @@ export class RoomsService {
 
   async settings(tx: TenantTx) {
     const s = await tx.htlSettings.findFirst();
-    return { feePercent: s?.feePercent.toFixed() ?? '0', feeName: s?.feeName ?? null };
+    return {
+      feePercent: s?.feePercent.toFixed() ?? '0',
+      feeName: s?.feeName ?? null,
+      weekendDays: s?.weekendDays ?? [4, 5],
+    };
   }
 
   async saveSettings(
     tx: TenantTx,
     ctx: Ctx,
-    input: { feePercent: string; feeName?: string | null },
+    input: { feePercent: string; feeName?: string | null; weekendDays?: number[] },
   ) {
-    const data = { feePercent: input.feePercent, feeName: input.feeName ?? null };
+    const data = {
+      feePercent: input.feePercent,
+      feeName: input.feeName ?? null,
+      ...(input.weekendDays ? { weekendDays: [...new Set(input.weekendDays)].sort() } : {}),
+    };
     await tx.htlSettings.upsert({
       where: { tenantId: ctx.tenantId },
       create: { tenantId: ctx.tenantId, ...data },
@@ -92,9 +103,70 @@ export class RoomsService {
       id: t.id,
       name: t.name,
       nightlyPrice: t.nightlyPrice.toFixed(),
+      weekendPrice: t.weekendPrice?.toFixed() ?? null,
       maxGuests: t.maxGuests,
       isActive: t.isActive,
     }));
+  }
+
+  /** Every season, the next ones first; past seasons stay for the record. */
+  async seasons(tx: TenantTx) {
+    const rows = await tx.htlSeason.findMany({ orderBy: [{ fromDay: 'desc' }, { name: 'asc' }] });
+    return rows.map((s) => ({
+      id: s.id,
+      typeId: s.typeId,
+      name: s.name,
+      from: iso(s.fromDay),
+      to: iso(s.toDay),
+      price: s.price.toFixed(),
+      weekendPrice: s.weekendPrice?.toFixed() ?? null,
+    }));
+  }
+
+  async createSeason(
+    tx: TenantTx,
+    ctx: Ctx,
+    input: {
+      typeId: string;
+      name: string;
+      from: string;
+      to: string;
+      price: string;
+      weekendPrice?: string | null;
+    },
+  ) {
+    const fromDay = toDate(input.from);
+    const toDay = toDate(input.to);
+    const days = nightsBetween(fromDay, toDay) + 1;
+    if (days < 1 || days > 366) throw new BadRequestException({ code: 'DATES_INVALID' });
+    // Two saves of seasons of one type queue here, so the overlap check holds.
+    await tx.$executeRaw`SELECT 1 FROM htl_room_types WHERE id = ${input.typeId}::uuid FOR UPDATE`;
+    await this.expectType(tx, input.typeId);
+    const clash = await tx.htlSeason.count({
+      where: { typeId: input.typeId, fromDay: { lte: toDay }, toDay: { gte: fromDay } },
+    });
+    if (clash) throw new ConflictException({ code: 'SEASON_OVERLAP' });
+    const row = await tx.htlSeason.create({
+      data: {
+        tenantId: ctx.tenantId,
+        typeId: input.typeId,
+        name: input.name,
+        fromDay,
+        toDay,
+        price: input.price,
+        weekendPrice: input.weekendPrice ?? null,
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'season.create', 'htl_season', row.id, input);
+    return row;
+  }
+
+  /** Bookings already made keep their agreed prices. */
+  async removeSeason(tx: TenantTx, ctx: Ctx, id: string) {
+    const n = await tx.htlSeason.deleteMany({ where: { id } });
+    if (!n.count) throw new NotFoundException({ code: 'SEASON_NOT_FOUND' });
+    await audit(tx, ctx, 'season.delete', 'htl_season', id);
   }
 
   async createType(
@@ -273,16 +345,24 @@ export class RoomsService {
       where: { isActive: true, state: { not: 'out_of_order' }, ...branchWhere(scope) },
     });
     const types = new Map((await tx.htlRoomType.findMany()).map((t) => [t.id, t]));
+    const list = await priceList(tx);
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const nights = nightsBetween(from, to);
+    if (nights > 365) throw new BadRequestException({ code: 'DATES_INVALID' });
     const free = [];
     for (const r of rooms) {
       if (await roomTaken(tx, r.id, from, to, today, except)) continue;
       const t = types.get(r.typeId)!;
+      const rates = Object.values(listRates(list, r.typeId, from, nights));
       free.push({
         id: r.id,
         branchId: r.branchId,
         number: r.number,
         type: t.name,
-        nightlyPrice: t.nightlyPrice.toFixed(),
+        nightlyPrice: rates[0]!,
+        /** The room alone over the whole period at list prices, without the fee. */
+        total: add('0', ...roomTotal(rates, baseCurrency)),
+        varies: new Set(rates).size > 1,
         maxGuests: t.maxGuests,
       });
     }

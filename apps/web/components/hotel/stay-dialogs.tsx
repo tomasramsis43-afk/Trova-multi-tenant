@@ -158,7 +158,9 @@ export function ChargeDialog({ stay, onClose, onSaved }: Props) {
 export function EditDialog({ stay, options, onClose, onSaved }: Props & { options: Options }) {
   const [arrival, setArrival] = useState(stay.arrival);
   const [departure, setDeparture] = useState(stay.departure);
-  const [rate, setRate] = useState(stay.nightlyRate);
+  // A booking priced from the list keeps its nights unless a single rate is typed.
+  const listed = Boolean(stay.nightRates);
+  const [rate, setRate] = useState(listed ? '' : stay.nightlyRate);
   const [roomId, setRoom] = useState(stay.roomId);
   const [taxCodeId, setTax] = useState('');
   const free = useLoad(
@@ -183,14 +185,16 @@ export function EditDialog({ stay, options, onClose, onSaved }: Props & { option
       footer={
         <DialogButtons
           onClose={onClose}
-          disabled={busy || departure <= arrival || !isMoney(r) || !(Number(r) > 0)}
+          disabled={
+            busy || departure <= arrival || (rate !== '' && (!isMoney(r) || !(Number(r) > 0)))
+          }
           onSave={() =>
             void save(() =>
               api(`${HOTEL}/reservations/${stay.id}`, {
                 method: 'PATCH',
                 body: {
                   departure,
-                  nightlyRate: r,
+                  ...(rate === '' || (!listed && r === stay.nightlyRate) ? {} : { nightlyRate: r }),
                   ...(inside ? {} : { arrival }),
                   ...(roomId === stay.roomId ? {} : { roomId }),
                   ...(taxCodeId ? { taxCodeId } : {}),
@@ -236,6 +240,7 @@ export function EditDialog({ stay, options, onClose, onSaved }: Props & { option
       </SelectField>
       <Field
         label={tr('سعر الليلة شامل الضريبة')}
+        hint={listed ? tr('اتركه فارغًا للإبقاء على أسعار الليالي المتفق عليها.') : undefined}
         inputMode="decimal"
         value={rate}
         onChange={(e) => setRate(e.target.value)}

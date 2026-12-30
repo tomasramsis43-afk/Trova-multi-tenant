@@ -1,6 +1,7 @@
 import { Prisma } from '@trova/db';
 import { add, sub } from '@trova/money';
 import { billOf } from '../hotel/common.js';
+import { priceList, ratesOfStay, type NightRates } from '../hotel/pricing.js';
 import { BILLS, percent } from './sql.js';
 import { MANY, type ReportDef, type ReportInput, type Row } from './types.js';
 
@@ -16,9 +17,15 @@ const AHEAD_DAYS = 30;
 const dates = ({ from, to }: ReportInput, column: Prisma.Sql) =>
   Prisma.sql`${column} BETWEEN ${from}::date AND ${to}::date`;
 
+/** What one night of a stay is worth: its agreed price, or the booking's one rate. */
+const RATE = (s: string, day: Prisma.Sql) => {
+  const t = Prisma.raw(s);
+  return Prisma.sql`coalesce((${t}.night_rates ->> to_char(${day}, 'YYYY-MM-DD'))::numeric, ${t}.nightly_rate)`;
+};
+
 /** Who slept or is sleeping in a room. A guest who stayed past their day is still in it. */
 const STAYS = (q: ReportInput) => Prisma.sql`(
-  SELECT s.id, s.tenant_id, s.room_id, s.arrival, s.nightly_rate,
+  SELECT s.id, s.tenant_id, s.room_id, s.arrival, s.nightly_rate, s.night_rates,
          CASE WHEN s.status = 'checked_in' THEN greatest(s.departure, ${q.today}::date)
               ELSE s.departure END AS until
     FROM htl_reservations s
@@ -29,7 +36,8 @@ const STAYS = (q: ReportInput) => Prisma.sql`(
 
 /** One line for each night sold in the period, up to tonight. */
 const NIGHTS = (q: ReportInput) => Prisma.sql`(
-  SELECT s.id AS stay_id, s.room_id, s.nightly_rate AS rate, g.day::date AS day
+  SELECT s.id AS stay_id, s.room_id, ${RATE('s', Prisma.sql`g.day::date`)} AS rate,
+         g.day::date AS day
     FROM ${STAYS(q)} s
     CROSS JOIN LATERAL generate_series(
       greatest(s.arrival, ${q.from}::date)::timestamp,
@@ -171,7 +179,7 @@ const forecast: ReportDef = {
   async run(q) {
     const rows = await q.tx.$queryRaw<Row[]>`
       WITH held AS (
-        SELECT s.room_id, s.status, s.arrival, s.nightly_rate,
+        SELECT s.room_id, s.status, s.arrival, s.nightly_rate, s.night_rates,
                CASE WHEN s.status = 'checked_in' AND s.departure < ${q.today}::date
                     THEN ${q.today}::date + 1 ELSE s.departure END AS until,
                CASE WHEN s.status = 'checked_in' THEN greatest(s.departure, ${q.today}::date)
@@ -188,7 +196,7 @@ const forecast: ReportDef = {
                count(*) FILTER (WHERE h.leaves = g.day::date
                                   AND (h.status = 'checked_in' OR h.arrival >= ${q.today}::date))
                  AS departures,
-               (array_agg(h.nightly_rate ORDER BY h.status = 'checked_in' DESC, h.arrival DESC)
+               (array_agg(${RATE('h', Prisma.sql`g.day::date`)} ORDER BY h.status = 'checked_in' DESC, h.arrival DESC)
                   FILTER (WHERE h.until > g.day::date))[1] AS rate
           FROM generate_series(${q.today}::date::timestamp,
                  (${q.today}::date + ${AHEAD_DAYS - 1}::int)::timestamp, '1 day') g(day)
@@ -250,6 +258,8 @@ interface InHouse {
   departure: string;
   nights: number;
   rate: string;
+  nightRates: NightRates | null;
+  typeId: string;
   charges: { qty: string; unitPrice: string }[];
   held: string;
 }
@@ -268,7 +278,8 @@ const inHouse: ReportDef = {
              to_char(s.arrival, 'YYYY-MM-DD') AS arrival,
              to_char(s.departure, 'YYYY-MM-DD') AS departure,
              greatest(s.departure, ${q.today}::date) - s.arrival AS nights,
-             s.nightly_rate::text AS rate, x.charges, h.held::text AS held
+             s.nightly_rate::text AS rate, s.night_rates AS "nightRates", m.type_id AS "typeId",
+             x.charges, h.held::text AS held
         FROM htl_reservations s
         JOIN htl_rooms m ON m.tenant_id = s.tenant_id AND m.id = s.room_id
         JOIN customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id
@@ -298,10 +309,17 @@ const inHouse: ReportDef = {
        ORDER BY length(m.number), m.number
        LIMIT 5001`;
     const settings = await q.tx.htlSettings.findFirst();
-    const rows: Row[] = stays.map(({ rate, charges, held, ...stay }) => {
+    const list = await priceList(q.tx);
+    const rows: Row[] = stays.map(({ rate, nightRates, typeId, charges, held, ...stay }) => {
       const bill = billOf({
-        nights: stay.nights,
-        rate,
+        rates: ratesOfStay(
+          nightRates,
+          rate,
+          new Date(`${stay.arrival}T00:00:00Z`),
+          stay.nights,
+          list,
+          typeId,
+        ),
         charges,
         feePercent: settings?.feePercent.toFixed() ?? '0',
         currency: q.currency,
@@ -328,7 +346,9 @@ const lost: ReportDef = {
     const rows = await q.tx.$queryRaw<Row[]>`
       SELECT to_char(s.arrival, 'YYYY-MM-DD') AS day, s.status, s.id, s.number, m.number AS room,
              c.name_ar AS guest, c.phone, s.departure - s.arrival AS nights,
-             round(s.nightly_rate * (s.departure - s.arrival), 2)::text AS value,
+             round(coalesce(
+               (SELECT sum(v.value::numeric) FROM jsonb_each_text(s.night_rates) v),
+               s.nightly_rate * (s.departure - s.arrival)), 2)::text AS value,
              round(coalesce(x.total, 0), 2)::text AS fee
         FROM htl_reservations s
         JOIN htl_rooms m ON m.tenant_id = s.tenant_id AND m.id = s.room_id
@@ -507,7 +527,35 @@ const nationalities: ReportDef = {
   },
 };
 
+const sources: ReportDef = {
+  id: 'hotel-sources',
+  module: 'hotel',
+  needs: [SEES],
+  period: 'range',
+  sums: ['bookings', 'lost', 'nights', 'value'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT coalesce(nullif(btrim(s.source), ''), 'غير محدد') AS source,
+             count(*)::int AS bookings,
+             count(*) FILTER (WHERE s.status IN ('cancelled', 'no_show'))::int AS lost,
+             coalesce(sum(s.departure - s.arrival)
+               FILTER (WHERE s.status NOT IN ('cancelled', 'no_show')), 0)::int AS nights,
+             round(coalesce(sum(coalesce(
+                 (SELECT sum(v.value::numeric) FROM jsonb_each_text(s.night_rates) v),
+                 s.nightly_rate * (s.departure - s.arrival)))
+               FILTER (WHERE s.status NOT IN ('cancelled', 'no_show')), 0), 2)::text AS value,
+             ${percent(Prisma.sql`count(*)`, Prisma.sql`sum(count(*)) OVER ()`)} AS share
+        FROM htl_reservations s
+       WHERE ${dates(q, Prisma.sql`s.arrival`)} AND ${q.inBranch(Prisma.sql`s.branch_id`)}
+       GROUP BY 1
+       ORDER BY count(*) DESC, 1
+       LIMIT 5001`;
+    return { rows };
+  },
+};
+
 export const HOTEL_REPORTS: readonly ReportDef[] = [
+  sources,
   daily,
   roomTypes,
   rooms,

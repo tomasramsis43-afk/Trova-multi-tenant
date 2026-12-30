@@ -225,6 +225,24 @@ export const HOTEL_REPORTS: readonly ReportInfo[] = [
     ],
   },
   {
+    id: 'hotel-sources',
+    title: 'مصادر الحجز',
+    about:
+      'الحجوزات التي يقع وصولها في الفترة حسب مصدرها، وليالي ما لم يُلغَ منها وقيمته شاملة الضريبة.',
+    group: 'hotel',
+    period: 'range',
+    bar: 'bookings',
+    screen: 'hotel-board',
+    columns: [
+      { key: 'source', title: 'مصدر الحجز' },
+      { key: 'bookings', title: 'الحجوزات', type: 'count' },
+      { key: 'lost', title: 'الملغاة ولم يحضر', type: 'count' },
+      NIGHTS,
+      { key: 'value', title: 'قيمة الليالي', type: 'money' },
+      { key: 'share', title: 'النسبة', type: 'percent' },
+    ],
+  },
+  {
     id: 'hotel-nationalities',
     title: 'النزلاء حسب الجنسية',
     about:
