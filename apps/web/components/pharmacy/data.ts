@@ -15,6 +15,7 @@ export interface Drug {
   form: string | null;
   manufacturer: string | null;
   prescription: boolean;
+  controlled: boolean;
   qty: string;
   nextExpiry: string | null;
   /** On an alternative. */

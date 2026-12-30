@@ -166,4 +166,41 @@ export const pharmacy: Dictionary = {
   'ما صُرف من قبل': 'Dispensed before',
   'لا يمكن بيع هذا الصنف. راجع سعر البيع والضريبة في شاشة الأصناف.':
     'This item cannot be sold. Check its sale price and tax on the items screen.',
+  'معدّل {n}': 'Edited {n}',
+  كان: 'was',
+  'صُرف هذا الدواء وهو مراقب، فيبقى في السجل ولا تُلغى علامته ولا بياناته.':
+    'This medicine was sold while controlled, so it stays in the register and keeps its mark and details.',
+  'سجل الأدوية المراقبة': 'Controlled medicines register',
+  'دواء مراقب (يُقيَّد في سجل الأدوية المراقبة)':
+    'Controlled medicine (recorded in the controlled register)',
+  'بيانات الوصفة والمستلم (مطلوبة للدواء المراقب)':
+    'Prescription and recipient (required for a controlled medicine)',
+  'بيانات الوصفة (اختياري)': 'Prescription details (optional)',
+  'رقم الوصفة': 'Prescription number',
+  'رقم هوية المستلم': 'Recipient ID number',
+  'لا يوجد دواء مراقب بعد': 'No controlled medicine yet',
+  'علّم «دواء مراقب» في بيانات الدواء من شاشة الأدوية.':
+    'Tick “Controlled medicine” in the medicine details on the Medicines screen.',
+  'الرصيد الحالي': 'Current balance',
+  'يوجد {n} صرف بدون بيانات الوصفة. استكملها.':
+    '{n} sales have no prescription details. Complete them.',
+  وارد: 'In',
+  منصرف: 'Out',
+  'الوصفة والطبيب': 'Prescription and doctor',
+  استكمال: 'Complete',
+  'بيانات الصرف {number}': 'Sale details {number}',
+  'وارد شراء': 'Purchased',
+  'صرف بالبيع': 'Sold',
+  'مرتجع من عميل': 'Customer return',
+  'مرتجع إلى مورد': 'Returned to supplier',
+  'تسوية بالزيادة': 'Adjustment up',
+  'تسوية بالعجز': 'Adjustment down',
+  'تعديل تكلفة': 'Cost adjustment',
+  'صرف للإنتاج': 'Issued to production',
+  'رد من الإنتاج': 'Returned from production',
+  'إلغاء إنتاج': 'Production undone',
+  مراقب: 'controlled',
+  'في الفاتورة دواء مراقب: أدخل رقم الوصفة واسم الطبيب والمستلم ورقم هويته.':
+    'A controlled medicine is on the sale: enter the prescription number, doctor, recipient and ID number.',
+  'دواء مراقب بدون بيانات الوصفة': 'Controlled medicine without prescription details',
 };

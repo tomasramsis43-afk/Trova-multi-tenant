@@ -905,6 +905,18 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'Dispense prescriptions',
   },
   {
+    key: 'pharmacy.register.view',
+    module: 'pharmacy',
+    nameAr: 'عرض سجل الأدوية المراقبة وبيانات المستلمين',
+    nameEn: 'View the controlled medicines register and recipients',
+  },
+  {
+    key: 'pharmacy.register.manage',
+    module: 'pharmacy',
+    nameAr: 'استكمال بيانات سجل الأدوية المراقبة',
+    nameEn: 'Complete entries of the controlled medicines register',
+  },
+  {
     key: 'pharmacy.insurance.sell',
     module: 'pharmacy',
     nameAr: 'الصرف على التأمين ومتابعة المطالبات',

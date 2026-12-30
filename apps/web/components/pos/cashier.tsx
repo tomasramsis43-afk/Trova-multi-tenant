@@ -56,6 +56,7 @@ import { reserveBlock, syncPending, type Post } from '../../lib/pos/sync';
 import { Dialog, SelectField } from '../ui';
 import { ThemeToggle } from '../../app/theme-toggle';
 import { AlternativesDialog } from './alternatives-dialog';
+import { EMPTY_RX, RxFields, rxBody, rxComplete, type Rx } from '../pharmacy/rx-fields';
 import { LotDialog } from './lot-dialog';
 import { OrdersDialog } from './orders-dialog';
 import { PayDialog, type Paid } from './pay-dialog';
@@ -77,6 +78,7 @@ interface Held {
   order?: OrderLink;
   /** The loyalty member on it. */
   phone?: string;
+  rx?: Rx;
 }
 
 type Open =
@@ -116,6 +118,7 @@ export function Cashier({
   restaurant = false,
   scalePrefix = null,
   loyalty = null,
+  pharmacyRx = false,
   openOrder = null,
   onOrderOpened,
   onRefresh = NO_REFRESH,
@@ -138,6 +141,8 @@ export function Cashier({
   scalePrefix?: string | null;
   /** The company's loyalty rates; null while it has none. */
   loyalty?: Loyalty | null;
+  /** The server takes prescription and recipient data on a sale. */
+  pharmacyRx?: boolean;
   /** An order to show in the orders list as soon as the till is open. */
   openOrder?: string | null;
   onOrderOpened?: () => void;
@@ -154,6 +159,7 @@ export function Cashier({
   const [balance, setBalance] = useState<number | null>(null);
   const [spend, setSpend] = useState(false);
   const [lookupFailed, setLookupFailed] = useState(false);
+  const [rx, setRx] = useState<Rx>(EMPTY_RX);
   /** Counts balance questions, so a late answer is not applied to someone else. */
   const asked = useRef(0);
   /** Set while the cart pays a restaurant order: its items and quantities are then fixed. */
@@ -271,7 +277,14 @@ export function Cashier({
   const short = cart.find((l) => l.qty > roomFor(l));
   /** A linked cart is signed only as the order's lines bill it, and only when the server takes it. */
   const badLink = order !== null && (!restaurant || !agrees(cart, order));
-  const canPay = priced !== null && discountOk && canSign && !short && !badLink;
+  // From the catalogue as last fetched: a medicine marked controlled since counts.
+  const drugOfLine = (l: CartItem) => (catalog.find((c) => c.id === l.item.id) ?? l.item).drug;
+  const rxAsked = pharmacyRx && cart.some((l) => drugOfLine(l)?.prescription);
+  const rxNeeded = pharmacyRx && cart.some((l) => drugOfLine(l)?.controlled);
+  const rxShort = rxNeeded && !rxComplete(rx);
+  // Typed for one customer: gone with the medicine it was for, so it cannot follow to the next.
+  if (!rxAsked && !rxNeeded && rx !== EMPTY_RX) setRx(EMPTY_RX);
+  const canPay = priced !== null && discountOk && canSign && !short && !badLink && !rxShort;
   const LOCKED = tr('الأصناف مقفلة أثناء دفع طلب. ألغِ ربط الطلب لتبدأ بيعًا آخر.');
 
   function setQty(line: CartItem, qty: number) {
@@ -364,6 +377,7 @@ export function Cashier({
   }
   function reset() {
     setMember('');
+    setRx(EMPTY_RX);
     setCart([]);
     setDiscount('');
     setOrder(null);
@@ -379,6 +393,7 @@ export function Cashier({
     discount,
     ...(order ? { order } : {}),
     ...(phone ? { phone } : {}),
+    ...(rxBody(rx) ? { rx } : {}),
   });
   async function hold() {
     await saveHeld([...held, onScreen()]);
@@ -395,6 +410,7 @@ export function Cashier({
     setDiscount(sale.discount);
     setOrder(sale.order ?? null);
     setMember(sale.phone ?? '');
+    setRx(sale.rx ?? EMPTY_RX);
     setOpen(null);
     void saveHeld(next);
   }
@@ -423,6 +439,7 @@ export function Cashier({
     // An ordinary sale on screen is put aside, not lost. A linked one is simply replaced.
     if (cart.length > 0 && !order) await saveHeld([...held, onScreen()]);
     setMember('');
+    setRx(EMPTY_RX);
     setCart(made.cart);
     setOrder(made.link);
     setDiscount('');
@@ -537,6 +554,8 @@ export function Cashier({
         currency: config.currency,
         receipt: data,
         ...(member ? { loyalty: { phone: member, ...(points ? { points } : {}) } } : {}),
+        // Only with a medicine that calls for it: nothing is left over from another sale.
+        ...((rxAsked || rxNeeded) && rxBody(rx) ? { rx: rxBody(rx) } : {}),
       });
       reset();
       setOpen({ kind: 'receipt', number: `${config.deviceCode}-${sale.seq}`, data, fresh: true });
@@ -1005,6 +1024,9 @@ export function Cashier({
                   <p className="pos-muted">{tr('تُخصم {n} نقطة من هذا البيع.', { n: points })}</p>
                 ) : null}
               </>
+            ) : null}
+            {rxAsked || rxNeeded ? (
+              <RxFields value={rx} onChange={setRx} required={rxNeeded} />
             ) : null}
             {isZero(discounted) ? null : (
               <>

@@ -18,6 +18,7 @@ import { sellableLots } from '../pos/pos.service.js';
 import { liveInvoices } from '../projects/billed.js';
 import type { Ctx } from '../restaurant/common.js';
 import { DispenseService, type SellInput } from './dispense.service.js';
+import type { Rx } from './rx.js';
 
 export interface PrescriptionInput {
   warehouseId: string;
@@ -32,6 +33,8 @@ export interface PrescriptionSale extends PrescriptionInput {
   patientShare: string;
   picked: SellInput['picked'];
   approvalNo?: string;
+  /** Required when a line is a controlled medicine. */
+  rx?: Rx;
 }
 
 /** What a pharmacist may read of a visit: never the complaint, the diagnosis or the notes. */
@@ -482,6 +485,7 @@ export class PrescriptionsService {
       warehouseId: input.warehouseId,
       accountId: input.accountId,
       memo,
+      rx: input.rx,
     });
     if (quote.insurer) {
       await tx.pharmacyClaim.create({

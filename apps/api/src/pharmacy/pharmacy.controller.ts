@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -32,6 +33,8 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text } from '../restaurant/common.js';
 import { DispenseService } from './dispense.service.js';
+import { RegisterService } from './register.service.js';
+import { RxFields, type Rx } from './rx.js';
 
 const DrugsQuery = z.strictObject({
   q: text(100).optional(),
@@ -44,6 +47,12 @@ const DrugBody = z.strictObject({
   form: text(60).nullable().default(null),
   manufacturer: text(120).nullable().default(null),
   prescription: z.boolean().default(false),
+  controlled: z.boolean().optional(),
+});
+const RegisterQuery = z.strictObject({
+  itemId: z.string().uuid(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 const DateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const amount = z.string().regex(/^\d{1,12}(\.\d{1,6})?$/);
@@ -82,6 +91,7 @@ const SellBody = z.strictObject({
   memberNo: text(60).optional(),
   approvalNo: text(60).optional(),
   accountId: z.string().uuid().optional(),
+  rx: RxFields.optional(),
   total: amount,
   patientShare: amount,
   picked: z
@@ -119,6 +129,7 @@ export interface DrugRow {
   form: string | null;
   manufacturer: string | null;
   prescription: boolean;
+  controlled: boolean;
   qty: string;
   nextExpiry: string | null;
 }
@@ -135,6 +146,7 @@ function drugRows(
            COALESCE(i.sale_price_gross, i.sale_price)::text AS "salePrice", i.tracking::text,
            d.ingredient, d.strength, d.form, d.manufacturer,
            COALESCE(d.prescription, false) AS prescription,
+           COALESCE(d.controlled, false) AS controlled,
            COALESCE((SELECT sum(b.qty) FROM stock_balances b
                       WHERE b.item_id = i.id
                         AND (${own}::uuid[] IS NULL OR b.warehouse_id = ANY (${own}::uuid[]))),
@@ -160,6 +172,13 @@ function drugRows(
      LIMIT 200`;
 }
 
+/** A medicine sold while controlled stays in the register: its history must not disappear. */
+async function keepRegister(tx: TenantTx, itemId: string): Promise<void> {
+  if (await tx.stockMove.count({ where: { itemId, kind: 'sale_issue' } })) {
+    throw new ConflictException({ code: 'CONTROLLED_HAS_SALES' });
+  }
+}
+
 @Controller('pharmacy')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('pharmacy')
@@ -168,7 +187,41 @@ export class PharmacyController {
     private readonly prisma: PrismaService,
     private readonly insurance: InsuranceService,
     private readonly dispense: DispenseService,
+    private readonly register: RegisterService,
   ) {}
+
+  @Get('controlled')
+  @RequirePermission('pharmacy.register.view')
+  @BranchScoped()
+  controlled(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.register.drugs(tx, scope));
+  }
+
+  @Get('controlled/register')
+  @RequirePermission('pharmacy.register.view')
+  @BranchScoped()
+  movements(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(RegisterQuery)) q: z.infer<typeof RegisterQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.register.register(tx, ctxOf(req), scope, q));
+  }
+
+  @Put('controlled/records/:invoiceId')
+  @RequirePermission('pharmacy.register.manage')
+  @BranchScoped()
+  record(
+    @Req() req: AuthzRequest,
+    @Param('invoiceId', new ParseUUIDPipe()) invoiceId: string,
+    @Body(new ZodPipe(RxFields.required())) body: Required<Rx>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.register.complete(tx, ctxOf(req), scope, invoiceId, body),
+    );
+  }
 
   /** The insurers are the clinic's too: one list, whoever added them. */
   @Get('insurers')
@@ -333,7 +386,16 @@ export class PharmacyController {
     return inTenant(this.prisma, req, async (tx) => {
       const item = await tx.item.findFirst({ where: { id: itemId }, select: { id: true } });
       if (!item) throw new NotFoundException({ code: 'ITEM_NOT_FOUND' });
-      const data = { ...body, ingredientKey: ingredientKey(body.ingredient) };
+      const before = await tx.drugInfo.findFirst({ where: { itemId } });
+      const controlled = body.controlled ?? before?.controlled ?? false;
+      if (before?.controlled && !controlled) await keepRegister(tx, itemId);
+      const data = {
+        ...body,
+        controlled,
+        // A controlled medicine is always a prescription one.
+        prescription: body.prescription || controlled,
+        ingredientKey: ingredientKey(body.ingredient),
+      };
       await tx.drugInfo.upsert({
         where: { tenantId_itemId: { tenantId: ctx.tenantId, itemId } },
         create: { tenantId: ctx.tenantId, itemId, ...data },
@@ -356,6 +418,8 @@ export class PharmacyController {
   remove(@Req() req: AuthzRequest, @Param('itemId', new ParseUUIDPipe()) itemId: string) {
     const ctx = ctxOf(req);
     return inTenant(this.prisma, req, async (tx) => {
+      const before = await tx.drugInfo.findFirst({ where: { itemId } });
+      if (before?.controlled) await keepRegister(tx, itemId);
       const { count } = await tx.drugInfo.deleteMany({ where: { itemId } });
       if (!count) throw new NotFoundException({ code: 'DRUG_NOT_FOUND' });
       await writeAudit(tx, {

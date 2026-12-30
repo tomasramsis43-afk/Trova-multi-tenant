@@ -9,6 +9,7 @@ import { PHARMACY_ERRORS } from '../../lib/messages/pharmacy';
 import { latin } from '../inventory/common';
 import { errorText, grid, Pending, useLoad } from '../purchases/common';
 import { Alert, Field, SelectField } from '../ui';
+import { EMPTY_RX, RxFields, rxBody, type Rx } from './rx-fields';
 import { describeDrug, PHARM, shortQty, type DispenseQuote, type Drug, type Insurer } from './data';
 
 interface Options {
@@ -36,6 +37,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
   const [patientName, setPatientName] = useState('');
   const [memberNo, setMemberNo] = useState('');
   const [approvalNo, setApprovalNo] = useState('');
+  const [rx, setRx] = useState<Rx>(EMPTY_RX);
   const [percent, setPercent] = useState('');
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<Found[] | null>(null);
@@ -104,6 +106,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
           ...(memberNo.trim() ? { memberNo: memberNo.trim() } : {}),
           ...(approvalNo.trim() ? { approvalNo: approvalNo.trim() } : {}),
           ...(compare(quote!.patientShare, '0') > 0 ? { accountId: account } : {}),
+          ...(rxBody(rx) ? { rx: rxBody(rx) } : {}),
           total: quote!.total,
           patientShare: quote!.patientShare,
           picked: quote!.lines.map(({ itemId, qty, lotCode }) => ({
@@ -118,6 +121,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
       setPatientName('');
       setMemberNo('');
       setApprovalNo('');
+      setRx(EMPTY_RX);
       setPercent('');
       setFound(null);
       setSearch('');
@@ -291,6 +295,7 @@ export function Dispense({ insurers, onSold }: { insurers: Insurer[]; onSold: ()
                 ))}
               </SelectField>
             ) : null}
+            <RxFields value={rx} onChange={setRx} />
             <button
               type="button"
               className="t-btn t-btn-primary"

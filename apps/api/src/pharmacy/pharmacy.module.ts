@@ -8,6 +8,7 @@ import { DispenseService } from './dispense.service.js';
 import { PharmacyController } from './pharmacy.controller.js';
 import { PrescriptionsController } from './prescriptions.controller.js';
 import { PrescriptionsService } from './prescriptions.service.js';
+import { RegisterService } from './register.service.js';
 
 @Module({
   imports: [AuthModule, SalesModule],
@@ -16,6 +17,7 @@ import { PrescriptionsService } from './prescriptions.service.js';
     InsuranceService,
     DispenseService,
     PrescriptionsService,
+    RegisterService,
     AuthzService,
     PermissionGuard,
   ],

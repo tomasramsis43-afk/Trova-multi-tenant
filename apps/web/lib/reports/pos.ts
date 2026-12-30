@@ -212,6 +212,7 @@ export const POS_REPORTS: readonly ReportInfo[] = [
           DISCOUNT_HIGH: 'خصم مرتفع',
           LOYALTY_OVERDRAWN: 'نقاط ولاء تتجاوز الرصيد',
           RETURN_OVER_LIMIT: 'مرتجعات تتجاوز حد الوردية',
+          RX_MISSING: 'دواء مراقب بدون بيانات الوصفة',
           ORDER_MISMATCH: 'لا تطابق طلب المطعم',
           ORDER_PAID_TWICE: 'طلب مدفوع مرتين',
           NOT_POSTED: 'لم تُرحَّل',

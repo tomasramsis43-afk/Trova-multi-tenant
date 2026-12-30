@@ -30,6 +30,8 @@ export interface CatalogItem {
     strength: string | null;
     form: string | null;
     prescription: boolean;
+    /** Missing in a catalogue saved before the register. */
+    controlled?: boolean;
   };
 }
 
