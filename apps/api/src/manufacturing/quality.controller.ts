@@ -49,7 +49,9 @@ const InspectBody = z.strictObject({
   inspectedQty: positive(quantity),
   acceptedQty: quantity,
   answers: z
-    .array(z.strictObject({ passed: z.boolean().optional(), value: limit.optional() }))
+    .array(
+      z.strictObject({ name: text(120), passed: z.boolean().optional(), value: limit.optional() }),
+    )
     .max(40),
   note: text(500).optional(),
 });

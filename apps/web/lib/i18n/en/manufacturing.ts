@@ -287,4 +287,5 @@ export const manufacturing: Dictionary = {
     'An item needs a quality inspection before posting. Record it on the Quality inspection screen.',
   'أحد الأصناف يخضع لفحص الجودة، فاستلمه بسند استلام ليُفحص قبل الفاتورة.':
     'An item is quality-inspected: receive it with a goods receipt so it is inspected before the invoice.',
+  'اسم المعيار مكرر في النموذج.': 'A check name is repeated in the plan.',
 };

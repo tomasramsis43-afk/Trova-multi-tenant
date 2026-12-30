@@ -50,6 +50,7 @@ export const MANUFACTURING_ERRORS: Record<string, string> = {
   INSPECTION_PLAN_MISSING: 'لا يوجد نموذج فحص فعّال لهذا الصنف.',
   INSPECTION_PLAN_CHANGED: 'تغيّر نموذج الفحص. حدّث الصفحة وأعد الفحص.',
   CHECK_NOT_ANSWERED: 'أجب عن جميع معايير الفحص.',
+  CHECK_NAME_DUPLICATE: 'اسم المعيار مكرر في النموذج.',
   CHECK_LIMITS_INVALID: 'معيار القياس يحتاج حدًا أدنى أو أقصى صحيحًا، ومعيار المطابقة بلا حدود.',
   ACCEPTED_ABOVE_INSPECTED: 'الكمية المقبولة أكبر من الكمية المفحوصة.',
   CONCESSION_NEEDS_NOTE: 'قبول كمية مع معيار غير مطابق يحتاج ملاحظة توضح سبب القبول.',

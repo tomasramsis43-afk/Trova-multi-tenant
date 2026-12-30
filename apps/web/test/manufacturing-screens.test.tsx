@@ -619,7 +619,10 @@ describe('quality inspection', () => {
         orderLineId: 'l1',
         inspectedQty: '100',
         acceptedQty: '90',
-        answers: [{ value: '12' }, { passed: true }],
+        answers: [
+          { name: 'الرطوبة', value: '12' },
+          { name: 'المظهر', passed: true },
+        ],
       }),
     );
   });

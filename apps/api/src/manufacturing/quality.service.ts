@@ -20,6 +20,8 @@ export interface Check {
 }
 
 export interface CheckAnswer {
+  /** The check answered, so that an edited plan is noticed. */
+  name: string;
   passed?: boolean;
   value?: string;
 }
@@ -91,6 +93,9 @@ export class QualityService {
     if (!item?.isStocked || !item.isActive) {
       throw new BadRequestException({ code: 'ITEM_NOT_STOCKABLE' });
     }
+    if (new Set(input.checks.map((c) => c.name)).size !== input.checks.length) {
+      throw new BadRequestException({ code: 'CHECK_NAME_DUPLICATE' });
+    }
     for (const c of input.checks) {
       if (c.kind === 'pass' && (c.min !== undefined || c.max !== undefined)) {
         throw new BadRequestException({ code: 'CHECK_LIMITS_INVALID' });
@@ -120,23 +125,22 @@ export class QualityService {
 
   /** Draft receipt lines and open orders whose plan has no inspection that still holds. */
   async waiting(tx: TenantTx) {
+    const plans = await tx.mfgQualityPlan.findMany({ where: { isActive: true } });
+    const planned = (stage: Stage) => plans.filter((p) => p.stage === stage).map((p) => p.itemId);
+    // Only planned items are read, so that the limits below never hide one.
     const receipts = await tx.goodsReceipt.findMany({
-      where: { status: 'draft' },
+      where: { status: 'draft', lines: { some: { itemId: { in: planned('receipt') } } } },
       include: { lines: { orderBy: { lineNo: 'asc' } } },
       orderBy: { date: 'asc' },
       take: 200,
     });
-    const gatedReceipt = await inspectedItems(tx, 'receipt', [
-      ...new Set(receipts.flatMap((r) => r.lines.map((l) => l.itemId))),
-    ]);
+    const gatedReceipt = await inspectedItems(tx, 'receipt', planned('receipt'));
     const orders = await tx.mfgOrder.findMany({
-      where: { status: { in: ['planned', 'in_progress'] } },
+      where: { status: { in: ['planned', 'in_progress'] }, itemId: { in: planned('production') } },
       orderBy: { plannedDate: 'asc' },
       take: 500,
     });
-    const gatedProduction = await inspectedItems(tx, 'production', [
-      ...new Set(orders.map((o) => o.itemId)),
-    ]);
+    const gatedProduction = await inspectedItems(tx, 'production', planned('production'));
     const done = await tx.mfgInspection.findMany({
       where: {
         supersededAt: null,
@@ -154,7 +158,6 @@ export class QualityService {
       where: { id: { in: [...gatedReceipt, ...gatedProduction] } },
       select: itemSelect,
     });
-    const plans = await tx.mfgQualityPlan.findMany({ where: { isActive: true } });
     const itemOf = new Map(items.map((i) => [i.id, i]));
     const planOf = new Map(plans.map((p) => [`${p.stage}:${p.itemId}`, checksOf(p.checks)]));
 
@@ -229,7 +232,10 @@ export class QualityService {
     });
     if (!plan?.isActive) throw new ConflictException({ code: 'INSPECTION_PLAN_MISSING' });
     const checks = checksOf(plan.checks);
-    if (input.answers.length !== checks.length) {
+    if (
+      input.answers.length !== checks.length ||
+      checks.some((c, i) => input.answers[i]!.name !== c.name)
+    ) {
       throw new ConflictException({ code: 'INSPECTION_PLAN_CHANGED' });
     }
     const results = checks.map((c, i) => judge(c, input.answers[i]!));

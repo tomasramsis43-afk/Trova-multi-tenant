@@ -185,8 +185,8 @@ function InspectDialog({
                   note: note.trim() || undefined,
                   answers: row.checks.map((c, i) =>
                     c.kind === 'pass'
-                      ? { passed: answers[i]!.passed === 'yes' }
-                      : { value: latin(answers[i]!.value) },
+                      ? { name: c.name, passed: answers[i]!.passed === 'yes' }
+                      : { name: c.name, value: latin(answers[i]!.value) },
                   ),
                 },
               });

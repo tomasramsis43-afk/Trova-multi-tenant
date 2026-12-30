@@ -1263,7 +1263,10 @@ describe('manufacturing: quality inspection', () => {
       orderLineId: r.lineId,
       inspectedQty: '100',
       acceptedQty: '90',
-      answers: [{ value: '15' }, { passed: true }],
+      answers: [
+        { name: 'الرطوبة', value: '15' },
+        { name: 'المظهر', passed: true },
+      ],
     };
     expect((await inspect(c, body).expect(400)).body.code).toBe('CONCESSION_NEEDS_NOTE');
     await inspect(c, { ...body, note: 'رطوبة أعلى، قُبلت الكمية السليمة' }).expect(201);
@@ -1287,7 +1290,10 @@ describe('manufacturing: quality inspection', () => {
       orderLineId: r.lineId,
       inspectedQty: '10',
       acceptedQty: '0',
-      answers: [{ value: '20' }, { passed: false }],
+      answers: [
+        { name: 'الرطوبة', value: '20' },
+        { name: 'المظهر', passed: false },
+      ],
     }).expect(201);
     const post = await send(c.s, 'post', `/v1/purchases/receipts/${r.id}/post`).expect(409);
     expect(post.body.code).toBe('RECEIPT_EMPTY');
@@ -1326,7 +1332,7 @@ describe('manufacturing: quality inspection', () => {
         orderId: id,
         inspectedQty: '4',
         acceptedQty,
-        answers: [{ value: '2' }],
+        answers: [{ name: 'الوزن', value: '2' }],
       });
     await insp('4').expect(201);
     expect((await part('3', 0).expect(409)).body.code).toBe('INSPECTION_QTY_MISMATCH');
