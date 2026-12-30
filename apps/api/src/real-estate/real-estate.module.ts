@@ -8,6 +8,7 @@ import { LeasesService } from './leases.service.js';
 import { OwnersService } from './owners.service.js';
 import { UnitSalesService } from './unit-sales.service.js';
 import { PropertiesService } from './properties.service.js';
+import { RequestsService } from './requests.service.js';
 import { RealEstateController } from './real-estate.controller.js';
 
 @Module({
@@ -18,6 +19,7 @@ import { RealEstateController } from './real-estate.controller.js';
     LeasesService,
     OwnersService,
     UnitSalesService,
+    RequestsService,
     AuthzService,
     PermissionGuard,
   ],

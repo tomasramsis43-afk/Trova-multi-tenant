@@ -20,6 +20,7 @@ import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
 import {
+  addCharge,
   audit,
   lockLease,
   lockOwner,
@@ -586,6 +587,7 @@ export class LeasesService {
       installments: rows.map((r) => ({
         id: r.id,
         seq: r.seq,
+        note: r.note,
         dueDate: iso(r.dueDate),
         periodFrom: r.periodFrom ? iso(r.periodFrom) : null,
         periodTo: r.periodTo ? iso(r.periodTo) : null,
@@ -657,6 +659,7 @@ export class LeasesService {
           property: unit.get(l.unitId)?.property ?? '',
           unit: unit.get(l.unitId)?.code ?? '',
           seq: r.seq,
+          note: r.note,
           dueDate: iso(r.dueDate),
           amount: r.amount.toFixed(),
           open,
@@ -717,7 +720,7 @@ export class LeasesService {
       number: string;
       unitId: string;
     },
-    row: { id: string; seq: number; amount: { toFixed(): string } },
+    row: { id: string; seq: number; note: string | null; amount: { toFixed(): string } },
     paidNow?: string,
     on?: Date,
   ): Promise<string> {
@@ -737,7 +740,7 @@ export class LeasesService {
       customerId: lease.customerId,
       warehouseId: warehouse.id,
       date: on ?? toDate(await companyDay(tx, ctx.tenantId)),
-      memo: `عقد ${lease.number}، وحدة ${unit.code}، قسط ${row.seq}`,
+      memo: `عقد ${lease.number}، وحدة ${unit.code}، ${row.note ?? `قسط ${row.seq}`}`,
       lines: [
         {
           itemId,
@@ -745,7 +748,9 @@ export class LeasesService {
           unitPrice: row.amount.toFixed(),
           priceIncludesTax: true,
           taxCodeId: lease.taxCodeId,
-          description: `إيجار وحدة ${unit.code}، قسط ${row.seq}`,
+          description: row.note
+            ? `${row.note}، وحدة ${unit.code}`
+            : `إيجار وحدة ${unit.code}، قسط ${row.seq}`,
         },
       ],
     });
@@ -1252,22 +1257,10 @@ export class LeasesService {
     }
     if (input.fee && compare(input.fee, '0') > 0) {
       await requireExact(tx, input.fee);
-      const last = await tx.installment.aggregate({
-        where: { source: 'lease', sourceId: id },
-        _max: { seq: true },
-      });
-      await tx.installment.create({
-        data: {
-          tenantId: ctx.tenantId,
-          branchId: lease.branchId,
-          source: 'lease',
-          sourceId: id,
-          customerId: lease.customerId,
-          seq: (last._max.seq ?? 0) + 1,
-          dueDate: date,
-          amount: input.fee,
-        },
-        select: { id: true },
+      await addCharge(tx, ctx.tenantId, lease, {
+        amount: input.fee,
+        dueDate: date,
+        note: 'غرامة الإنهاء المبكر',
       });
     }
     await tx.reLease.update({

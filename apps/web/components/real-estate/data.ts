@@ -51,9 +51,29 @@ export interface LeaseRow {
   frequencyMonths: number;
   status: 'active' | 'ended' | 'cancelled';
 }
+export interface UnitRequest {
+  id: string;
+  branchId: string;
+  title: string;
+  details: string | null;
+  status: 'open' | 'done' | 'cancelled';
+  reportedOn: string;
+  closedOn: string | null;
+  cost: string | null;
+  recharged: boolean;
+  unit: string;
+  property: string;
+  managed: boolean;
+  tenant: string | null;
+  /** Its tenant's contract still runs, so a part of the cost may be asked of them. */
+  chargeable: boolean;
+}
+
 export interface Installment {
   id: string;
   seq: number;
+  /** What a charge beside the rent is for. */
+  note: string | null;
   dueDate: string;
   periodFrom: string | null;
   periodTo: string | null;
@@ -104,6 +124,7 @@ export interface DueRow {
   property: string;
   unit: string;
   seq: number;
+  note?: string | null;
   dueDate: string;
   amount: string;
   open: string;

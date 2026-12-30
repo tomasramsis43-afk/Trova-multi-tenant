@@ -10,7 +10,8 @@ const party = (l: Lease) => ({ nameAr: l.tenant, vatNumber: l.tenantVat, address
 /** The contract on paper, Arabic like other documents: the clauses are the company's own. */
 export function LeasePaper({ lease: l, terms }: { lease: Lease; terms: string | null }) {
   const { money, currency } = useMoney();
-  const rows = l.installments.filter((r) => !r.cancelled);
+  // Charges added later are not part of what was signed.
+  const rows = l.installments.filter((r) => !r.cancelled && !r.note);
   const details: [string, string | null][] = [
     ['العقار', [l.property, l.address].filter(Boolean).join('، ')],
     [
@@ -139,7 +140,8 @@ export function RentReceiptPaper({
             </b>
           </p>
           <p>
-            عن القسط {row.seq} من عقد الإيجار {l.number}، وحدة {l.unit} بعقار {l.property}
+            عن {row.note ?? `القسط ${row.seq}`} من عقد الإيجار {l.number}، وحدة {l.unit} بعقار{' '}
+            {l.property}
             {row.periodFrom && row.periodTo
               ? `، عن الفترة من ${formatDate(row.periodFrom)} إلى ${formatDate(row.periodTo)}`
               : ''}

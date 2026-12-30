@@ -346,7 +346,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
               {l.installments.map((r) => (
                 <tr key={r.id}>
                   <td data-label={tr('القسط')} className="c-title t-num">
-                    {r.periodFrom ? r.seq : tr('غرامة الإنهاء')}
+                    {r.note ?? r.seq}
                   </td>
                   <td data-label={tr('الاستحقاق')} className="t-num">
                     {formatDate(r.dueDate)}

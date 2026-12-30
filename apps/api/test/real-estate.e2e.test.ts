@@ -851,3 +851,72 @@ describe('ending a lease early', () => {
     expect((await get(c.s, '/v1/realestate/due?days=0').expect(200)).body).toEqual([]);
   });
 });
+
+describe('maintenance requests on units', () => {
+  it('books the cost as the company’s expense and charges the tenant their part', async () => {
+    const x = await setup();
+    const { c } = x;
+    const unitId = await unit(c);
+    const id = await lease(c, x, unitId, { deposit: '0' });
+    const made = (
+      await send(c.s, 'post', '/v1/realestate/requests', {
+        unitId,
+        title: 'تسريب مياه',
+      }).expect(201)
+    ).body.id as string;
+    const accounts = (await get(c.s, '/v1/realestate/requests/accounts').expect(200)).body as {
+      id: string;
+    }[];
+    const close = `/v1/realestate/requests/${made}/done`;
+    const body = {
+      requestId: randomUUID(),
+      cost: '200',
+      accountId: x.cash,
+      recharge: '150',
+    };
+    await send(c.s, 'post', close, body).expect(400);
+    await send(c.s, 'post', close, { ...body, expenseAccountId: accounts[0]!.id }).expect(200);
+    await send(c.s, 'post', close, { ...body, expenseAccountId: accounts[0]!.id }).expect(409);
+    const [row] = (await get(c.s, '/v1/realestate/requests?status=done').expect(200)).body;
+    expect([Number(row.cost), row.recharged, row.tenant]).toEqual([200, true, 'مستأجر']);
+    const charge = (await get(c.s, `/v1/realestate/leases/${id}`).expect(200)).body.installments.at(
+      -1,
+    );
+    expect([Number(charge.amount), charge.note]).toEqual([150, 'صيانة: تسريب مياه']);
+    await send(c.s, 'post', `/v1/realestate/installments/${charge.id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '150',
+    }).expect(201);
+  });
+
+  it('takes a managed unit’s repair out of the owner’s money, and cancels an unwanted one', async () => {
+    const x = await setup();
+    const { c } = x;
+    const owner = (await send(c.s, 'post', '/v1/realestate/owners', { name: 'المالك' }).expect(201))
+      .body.id as string;
+    const unitId = await unit(c, owner, '5');
+    const make = async () =>
+      (await send(c.s, 'post', '/v1/realestate/requests', { unitId, title: 'كهرباء' }).expect(201))
+        .body.id as string;
+    const first = await make();
+    await send(c.s, 'post', `/v1/realestate/requests/${first}/done`, {
+      requestId: randomUUID(),
+      cost: '300',
+      accountId: x.cash,
+      recharge: '100',
+    }).expect(409);
+    await send(c.s, 'post', `/v1/realestate/requests/${first}/done`, {
+      requestId: randomUUID(),
+      cost: '300',
+      accountId: x.cash,
+    }).expect(200);
+    const statement = (
+      await get(c.s, `/v1/realestate/owners/${owner}/statement?branchId=${c.branch}`).expect(200)
+    ).body;
+    expect(Number(statement.closing)).toBe(-300);
+    const second = await make();
+    await send(c.s, 'post', `/v1/realestate/requests/${second}/cancel`).expect(200);
+    await send(c.s, 'post', `/v1/realestate/requests/${second}/cancel`).expect(409);
+  });
+});
