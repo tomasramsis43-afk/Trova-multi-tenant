@@ -63,6 +63,12 @@ export class DeliveryService {
     if (!item || stocked || !isSellable(item)) {
       throw new ConflictException({ code: 'ITEM_NOT_SELLABLE', itemId });
     }
+    // A fee of its own: changing the zone takes its lines off, so it cannot also be food.
+    const used =
+      (await tx.restaurantMenuItem.count({ where: { itemId } })) +
+      (await tx.restaurantOption.count({ where: { itemId } })) +
+      (await tx.restaurantSettings.count({ where: { serviceItemId: itemId } }));
+    if (used) throw new ConflictException({ code: 'ITEM_ON_MENU', itemId });
   }
 
   async expectZone(tx: TenantTx, branchId: string, zoneId: string): Promise<void> {
@@ -97,11 +103,11 @@ export class DeliveryService {
     const feeIds = zones.flatMap((z) => z.itemId ?? []);
     const mine = zones.find((z) => z.id === order.zoneId)?.itemId ?? null;
     const lines = await tx.restaurantOrderLine.findMany({
-      where: { orderId, itemId: { in: feeIds }, status: { not: 'cancelled' } },
-      select: { id: true, itemId: true, paidQty: true },
+      where: { orderId, itemId: { in: feeIds } },
+      select: { id: true, itemId: true, paidQty: true, status: true, cancelReason: true },
     });
     for (const l of lines) {
-      if (l.itemId === mine || l.paidQty > 0) continue;
+      if (l.status === 'cancelled' || l.itemId === mine || l.paidQty > 0) continue;
       await tx.restaurantOrderLine.update({
         where: { id: l.id },
         data: { status: 'cancelled', cancelReason: 'zone', cancelledAt: new Date() },
@@ -110,7 +116,13 @@ export class DeliveryService {
     }
     // Before anything was sent, the fee waits for the first send.
     const sent = await tx.restaurantOrderLine.count({ where: { orderId, sentAt: { not: null } } });
-    if (!mine || !sent || lines.some((l) => l.itemId === mine)) return;
+    // One fee an order: none after one was paid, or after staff voided this zone's.
+    const settled = lines.some(
+      (l) =>
+        l.paidQty > 0 ||
+        (l.itemId === mine && (l.status !== 'cancelled' || l.cancelReason !== 'zone')),
+    );
+    if (!mine || !sent || settled) return;
     const item = (await itemsById(tx, [mine])).get(mine);
     if (!item || !isSellable(item)) return;
     await tx.restaurantOrderLine.create({
@@ -140,12 +152,19 @@ export class DeliveryService {
         branchId,
         kind: 'delivery',
         status: { not: 'cancelled' },
-        OR: [{ deliveredAt: null, returnedAt: null }, { day: { gte: since } }],
+        // Recent ones, what is still unpaid, and whatever is on the road.
+        OR: [
+          { day: { gte: since } },
+          { status: 'open' },
+          { dispatchedAt: { not: null }, deliveredAt: null, returnedAt: null },
+        ],
       },
       include: { lines: true },
-      orderBy: [{ openedAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ openedAt: 'desc' }, { id: 'desc' }],
       take: 300,
     });
+    // The newest are kept; who has waited longest still comes first.
+    orders.reverse();
     const items = await itemsById(tx, billedItemIds(orders.flatMap((o) => o.lines)));
     const currency = await currencyOf(tx, ctx.tenantId);
     const zones = new Map(

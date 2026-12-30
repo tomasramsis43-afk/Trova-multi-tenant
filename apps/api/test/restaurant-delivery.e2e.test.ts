@@ -92,6 +92,29 @@ describe('restaurant delivery', () => {
     expect((await detail(s, id)).total).toBe('46.00');
   });
 
+  it('charges one fee, never one staff took off, and refuses a dish as a fee', async () => {
+    const r = await restaurant();
+    const { s } = r.c;
+    const id = await order(r);
+    await post(s, `/v1/restaurant/orders/${id}/send`);
+    const fee = (
+      (await get(s, `/v1/restaurant/orders/${id}`).expect(200)).body as {
+        lines: { id: string; name: string }[];
+      }
+    ).lines.find((l) => l.name === 'NEAR')!;
+    await post(s, `/v1/restaurant/orders/${id}/lines/${fee.id}/void`, { qty: 1, reason: 'مجانًا' });
+    await post(s, `/v1/restaurant/orders/${id}/lines`, {
+      lines: [{ id: randomUUID(), itemId: r.burger, qty: 1 }],
+    });
+    await post(s, `/v1/restaurant/orders/${id}/send`);
+    expect((await detail(s, id)).total).toBe('69.00');
+    await send(s, 'post', '/v1/restaurant/delivery-zones', {
+      branchId: r.c.branch,
+      name: 'خطأ',
+      itemId: r.burger,
+    }).expect(409);
+  });
+
   it('takes an order out and back, step by step', async () => {
     const r = await restaurant();
     const { s } = r.c;

@@ -253,7 +253,11 @@ export class OrdersService {
       throw new BadRequestException({ code: 'DELIVERY_DETAILS_REQUIRED' });
     }
     await tx.restaurantOrder.update({ where: { id }, data: patch, select: { id: true } });
-    if (patch.zoneId !== undefined) await this.delivery.applyFee(tx, id);
+    if (patch.zoneId !== undefined) {
+      await this.delivery.applyFee(tx, id);
+      // The fee taken off may have been all that was left to pay.
+      await closeIfDone(tx, id);
+    }
   }
 
   /** Cancels everything on it. `needVoid` refuses a caller who may not take back what was sent. */
