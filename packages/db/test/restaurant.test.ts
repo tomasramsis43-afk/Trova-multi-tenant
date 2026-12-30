@@ -25,7 +25,7 @@ describe('restaurant tables', () => {
            FROM pg_class c
           WHERE c.relkind = 'r' AND c.relname LIKE 'restaurant\\_%'`,
       );
-      expect(rows).toHaveLength(14);
+      expect(rows).toHaveLength(16);
       expect(rows.filter((r) => !r.safe)).toEqual([]);
     } finally {
       await c.end();

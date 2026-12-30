@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma, RestaurantOrderKind, RestaurantOrderStatus, TenantTx } from '@trova/db';
 import { fmt, toDate } from '../accounting/dates.js';
 import { audit, closeIfDone, expectBranch, lockOpenOrder, lockOrder, type Ctx } from './common.js';
+import { deliveryState, DeliveryService } from './delivery.service.js';
 import {
   billedItemIds,
   currencyOf,
@@ -33,6 +34,7 @@ export interface NewOrder extends OrderDetails {
   branchId: string;
   kind: RestaurantOrderKind;
   tableId?: string;
+  zoneId?: string;
 }
 
 export interface NewLine {
@@ -58,6 +60,8 @@ const LINE_ORDER = [
 
 @Injectable()
 export class OrdersService {
+  constructor(private readonly delivery: DeliveryService) {}
+
   // ---------- reading ----------
 
   async floor(tx: TenantTx, ctx: Ctx, branchId: string) {
@@ -151,6 +155,9 @@ export class OrdersService {
       address: order.address,
       notes: order.notes,
       status: order.status,
+      zoneId: order.zoneId,
+      driverId: order.driverId,
+      delivery: order.kind === 'delivery' ? deliveryState(order) : null,
       cancelReason: order.cancelReason,
       openedAt: order.openedAt,
       closedAt: order.closedAt,
@@ -204,6 +211,7 @@ export class OrdersService {
     if (existing) return existing;
     await expectBranch(tx, branchId);
     if (tableId) await this.freeTable(tx, branchId, tableId);
+    if (input.zoneId) await this.delivery.expectZone(tx, branchId, input.zoneId);
     const tenant = await tx.tenant.findUniqueOrThrow({
       where: { id: ctx.tenantId },
       select: { timezone: true },
@@ -227,8 +235,16 @@ export class OrdersService {
     return tx.restaurantOrder.findUnique({ where: { id }, select: { id: true, number: true } });
   }
 
-  async update(tx: TenantTx, id: string, patch: OrderDetails & { tableId?: string }) {
+  async update(
+    tx: TenantTx,
+    id: string,
+    patch: OrderDetails & { tableId?: string; zoneId?: string | null },
+  ) {
     const order = await lockOpenOrder(tx, id);
+    if (patch.zoneId !== undefined && patch.zoneId !== order.zoneId) {
+      if (order.kind !== 'delivery') throw new BadRequestException({ code: 'NOT_DELIVERY' });
+      if (patch.zoneId) await this.delivery.expectZone(tx, order.branchId, patch.zoneId);
+    }
     if (patch.tableId && patch.tableId !== order.tableId) {
       if (order.kind !== 'dine_in') throw new BadRequestException({ code: 'NOT_DINE_IN' });
       await this.freeTable(tx, order.branchId, patch.tableId);
@@ -237,6 +253,11 @@ export class OrdersService {
       throw new BadRequestException({ code: 'DELIVERY_DETAILS_REQUIRED' });
     }
     await tx.restaurantOrder.update({ where: { id }, data: patch, select: { id: true } });
+    if (patch.zoneId !== undefined) {
+      await this.delivery.applyFee(tx, id);
+      // The fee taken off may have been all that was left to pay.
+      await closeIfDone(tx, id);
+    }
   }
 
   /** Cancels everything on it. `needVoid` refuses a caller who may not take back what was sent. */
@@ -504,6 +525,7 @@ export class OrdersService {
       where: at(fresh.filter((l) => l.stationId === null).map((l) => l.id)),
       data: { status: 'ready', round, sentAt: now, readyAt: now },
     });
+    await this.delivery.applyFee(tx, orderId);
     return { round, lines: fresh.map((l) => l.id) };
   }
 

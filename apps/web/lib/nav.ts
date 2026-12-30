@@ -176,6 +176,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['طلبات', 'orders'],
   },
   {
+    id: 'restaurant-delivery',
+    title: 'متابعة التوصيل',
+    href: '/restaurant/delivery',
+    group: 'restaurant',
+    anyOf: ['restaurant.orders.view'],
+    module: 'restaurant',
+    keywords: ['سائق', 'مندوب توصيل', 'delivery'],
+  },
+  {
     id: 'restaurant-reservations',
     title: 'الحجوزات',
     href: '/restaurant/reservations',

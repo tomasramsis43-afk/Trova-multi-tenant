@@ -8,6 +8,7 @@ import {
   type Area,
   type Named,
 } from '../../../../components/restaurant/data';
+import { DeliverySetup } from '../../../../components/restaurant/delivery-setup';
 import { NameList } from '../../../../components/restaurant/name-list';
 import { ServiceCharge } from '../../../../components/restaurant/service-charge';
 import { TablesPanel } from '../../../../components/restaurant/tables-panel';
@@ -63,6 +64,7 @@ export default function RestaurantSetupPage() {
             ) : null}
           </div>
           <TablesPanel areas={floor.data.areas} onChanged={floor.reload} />
+          <DeliverySetup branchId={branchId!} />
           {canCompany(access, 'restaurant.settings.manage') ? <ServiceCharge /> : null}
         </>
       )}

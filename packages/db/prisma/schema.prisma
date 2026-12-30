@@ -3323,6 +3323,14 @@ model RestaurantOrder {
 
   mergedIntoId String? @map("merged_into_id") @db.Uuid
 
+  // Delivery orders only: where, by whom and how far it got.
+  zoneId       String?   @map("zone_id") @db.Uuid
+  driverId     String?   @map("driver_id") @db.Uuid
+  dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(6)
+  deliveredAt  DateTime? @map("delivered_at") @db.Timestamptz(6)
+  returnedAt   DateTime? @map("returned_at") @db.Timestamptz(6)
+  returnReason String?   @map("return_reason")
+
   @@unique([tenantId, id])
   @@unique([tenantId, branchId, day, number])
   @@index([tenantId, branchId, status])
@@ -8513,4 +8521,31 @@ model RestaurantWaste {
   @@unique([tenantId, adjustmentId])
   @@index([tenantId, branchId, createdAt])
   @@map("restaurant_waste")
+}
+
+model RestaurantDriver {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  branchId String  @map("branch_id") @db.Uuid
+  name     String
+  phone    String?
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, branchId, name])
+  @@map("restaurant_drivers")
+}
+
+// A part of the town a branch delivers to; its fee is a service item billed like any line.
+model RestaurantDeliveryZone {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  branchId String  @map("branch_id") @db.Uuid
+  name     String
+  itemId   String? @map("item_id") @db.Uuid
+  isActive Boolean @default(true) @map("is_active")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, branchId, name])
+  @@map("restaurant_delivery_zones")
 }
