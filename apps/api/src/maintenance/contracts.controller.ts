@@ -67,7 +67,7 @@ export class ContractsController {
   @Get('options')
   @RequirePermission('maintenance.orders.manage')
   options(@Req() req: AuthzRequest) {
-    return this.inTenant(req, (tx) => this.contracts.options(tx));
+    return this.inTenant(req, (tx) => this.contracts.options(tx, ctxOf(req)));
   }
 
   @Get()

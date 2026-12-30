@@ -61,7 +61,7 @@ export class ContractsService {
     private readonly receipts: ReceiptService,
   ) {}
 
-  async options(tx: TenantTx) {
+  async options(tx: TenantTx, ctx: Ctx) {
     const [customers, equipment, branches, taxCodes, members, { baseCurrency }] = [
       await tx.customer.findMany({
         where: { isActive: true },
@@ -88,7 +88,11 @@ export class ContractsService {
         where: { status: 'active', expiresAt: null },
         select: { userId: true },
       }),
-      await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } }),
+      // Named: the policy also shows the other companies this user belongs to.
+      await tx.tenant.findUniqueOrThrow({
+        where: { id: ctx.tenantId },
+        select: { baseCurrency: true },
+      }),
     ] as const;
     const person = await people(
       tx,
@@ -118,7 +122,10 @@ export class ContractsService {
     if (!tax?.isActive) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
     if (input.assigneeId) await expectMember(tx, input.assigneeId);
 
-    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const { baseCurrency } = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { baseCurrency: true },
+    });
     const start = toDate(input.startDate);
     const installments = schedule({
       start,
