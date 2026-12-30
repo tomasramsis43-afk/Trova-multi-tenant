@@ -138,12 +138,16 @@ export function OrderScreen({ id }: { id: string }) {
   async function send() {
     const before = o!.lines;
     await change(async () => {
-      const res = await api<{ round: number; lines: string[] }>(`${base}/send`, {
+      const res = await api<{ round: number; lines: string[]; held?: string[] }>(`${base}/send`, {
         method: 'POST',
         body: {},
       });
       const sent = new Set(res.lines);
-      setTicket({ round: res.round, lines: before.filter((l) => sent.has(l.id)) });
+      const held = new Set(res.held);
+      setTicket({
+        round: res.round,
+        lines: before.filter((l) => sent.has(l.id)).map((l) => ({ ...l, held: held.has(l.id) })),
+      });
     });
   }
 
@@ -306,6 +310,18 @@ export function OrderScreen({ id }: { id: string }) {
                 >
                   {tr('إرسال للمطبخ')}
                   {fresh.length ? ` (${fresh.length})` : ''}
+                </button>
+              ) : null}
+              {manage &&
+              o.status === 'open' &&
+              o.lines.some((l) => l.held && l.status === 'sent') ? (
+                <button
+                  type="button"
+                  className="t-btn t-btn-secondary"
+                  disabled={busy}
+                  onClick={() => void act('POST', 'fire', {})}
+                >
+                  {tr('قدّم المرحلة التالية')}
                 </button>
               ) : null}
               {manage && ready.length && o.status !== 'cancelled' ? (

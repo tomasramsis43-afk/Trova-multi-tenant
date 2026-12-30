@@ -34,6 +34,8 @@ const line = (over: Partial<OrderLine> = {}): OrderLine => ({
   paidQty: 0,
   note: null,
   status: 'new',
+  course: null,
+  held: false,
   round: null,
   stationId: 's1',
   unitPrice: '20',
@@ -381,6 +383,15 @@ describe('an order', () => {
     document.querySelectorAll('.pos-print').forEach((e) => e.remove());
   });
 
+  it('shows a later course as waiting and calls for it', async () => {
+    withLines([line({ status: 'sent', course: 2, held: true, round: 1 })]);
+    replies['POST /v1/restaurant/orders/o1/fire'] = ok({ course: 2, lines: ['l1'] });
+    mount(<OrderPage />);
+    expect(await screen.findByText('مؤجل')).toBeTruthy();
+    fireEvent.click(button('قدّم المرحلة التالية'));
+    await waitFor(() => expect(sent('POST', '/v1/restaurant/orders/o1/fire')).toEqual([{}]));
+  });
+
   it('offers no voiding or cancelling without the permission', async () => {
     access({
       isOwner: false,
@@ -415,6 +426,22 @@ describe('the kitchen', () => {
     replies['POST /v1/restaurant/kitchen/lines'] = ok({ updated: [] });
   });
   const marks = () => sent('POST', '/v1/restaurant/kitchen/lines');
+
+  it('does not start a held course, and leaves it out of "all ready"', async () => {
+    replies[`GET ${path}`] = ok([
+      {
+        ...TICKET,
+        lines: [TICKET.lines[0], { ...TICKET.lines[1], status: 'sent', held: true }],
+      },
+    ]);
+    render(<KitchenApp />);
+    const ticket = await screen.findByRole('article', { name: 'طلب 12، طاولة 3' });
+    expect(within(ticket).getByRole<HTMLButtonElement>('button', { name: /سلطة/ }).disabled).toBe(
+      true,
+    );
+    fireEvent.click(button('الكل جاهز'));
+    await waitFor(() => expect(marks()).toEqual([{ lineIds: ['l1'], status: 'ready' }]));
+  });
 
   it('moves a line on with a tap, the whole ticket at once, and takes it back', async () => {
     render(<KitchenApp />);

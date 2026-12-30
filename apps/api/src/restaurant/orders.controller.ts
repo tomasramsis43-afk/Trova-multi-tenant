@@ -274,6 +274,14 @@ export class OrdersController {
     return this.onOrder(req, id, (tx) => this.orders.send(tx, id));
   }
 
+  @Post('orders/:id/fire')
+  @HttpCode(200)
+  @RequirePermission('restaurant.orders.manage')
+  @BranchScoped()
+  fire(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.onOrder(req, id, (tx) => this.orders.fire(tx, ctxOf(req), id));
+  }
+
   @Post('orders/:id/lines/served')
   @HttpCode(200)
   @RequirePermission('restaurant.orders.manage')

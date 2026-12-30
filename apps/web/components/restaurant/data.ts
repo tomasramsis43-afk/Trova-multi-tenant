@@ -78,6 +78,9 @@ export interface OrderLine {
   paidQty: number;
   note: string | null;
   status: LineStatus;
+  course: number | null;
+  /** Sent to the kitchen, waiting to be called for. */
+  held: boolean;
   round: number | null;
   stationId: string | null;
   /** Null when the item can no longer be sold. */
@@ -166,6 +169,7 @@ export interface MenuItem {
 export interface MenuSection {
   id: string;
   name: string;
+  course: number | null;
   items: MenuItem[];
 }
 export interface Menu {
@@ -188,6 +192,8 @@ export interface KitchenLine {
   qty: number;
   note: string | null;
   status: LineStatus;
+  course: number | null;
+  held: boolean;
   stationId: string | null;
 }
 export interface Ticket {
@@ -200,6 +206,12 @@ export interface Ticket {
   notes: string | null;
   lines: KitchenLine[];
 }
+
+export const COURSES: [number, string][] = [
+  [1, 'المقبلات'],
+  [2, 'الأطباق الرئيسية'],
+  [3, 'الحلويات'],
+];
 
 export const LINE_STATUS: Record<LineStatus, { text: string; tone: string }> = {
   new: { text: 'لم يُرسل', tone: '' },

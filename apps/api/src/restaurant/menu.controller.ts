@@ -71,6 +71,8 @@ const MenuItemPatch = z
   .refine((b) => Object.keys(b).length > 0);
 const SoldOutBody = z.strictObject({ branchId: uuid, itemId: uuid, soldOut: z.boolean() });
 
+const CourseBody = z.strictObject({ course: z.number().int().min(1).max(3).nullable() });
+
 @Controller('restaurant')
 @UseGuards(SessionGuard, PermissionGuard)
 @RequireModule('restaurant')
@@ -169,6 +171,18 @@ export class MenuController {
     @Body(new ZodPipe(MenuItemBody)) body: z.infer<typeof MenuItemBody>,
   ) {
     return this.write(req, 'ITEM_ON_MENU', (tx) => this.menus.addItem(tx, ctxOf(req), body));
+  }
+
+  @Put('sections/:id/course')
+  @HttpCode(200)
+  @RequirePermission('restaurant.settings.manage')
+  async setCourse(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(CourseBody)) body: z.infer<typeof CourseBody>,
+  ) {
+    await inTenant(this.prisma, req, (tx) => this.menus.setCourse(tx, ctxOf(req), id, body.course));
+    return { id };
   }
 
   @Patch('menu-items/:id')

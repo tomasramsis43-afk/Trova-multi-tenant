@@ -65,6 +65,8 @@ export class KitchenService {
           qty: l.qty,
           note: l.note,
           status: l.status,
+          course: l.course,
+          held: l.held,
           stationId: l.stationId,
         })),
       };
@@ -94,6 +96,8 @@ export class KitchenService {
       where: {
         id: { in: lineIds },
         status: { in: [...IN_KITCHEN] },
+        // A held course is not started before it is called for.
+        held: false,
         order: { status: { not: 'cancelled' }, ...own },
       },
       select: { id: true },

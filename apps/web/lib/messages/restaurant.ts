@@ -23,6 +23,7 @@ export const RESTAURANT_ERRORS: Record<string, string> = {
   ITEM_ON_MENU: 'الصنف موجود في القائمة بالفعل.',
   ORDER_ID_REUSED: 'تعذّر فتح الطلب. أعد المحاولة.',
   NOT_DINE_IN: 'النقل لطلبات الطاولات فقط.',
+  NOTHING_HELD: 'لا توجد مرحلة مؤجلة في هذا الطلب.',
   DELIVERY_DETAILS_REQUIRED: 'طلب التوصيل يحتاج الجوال والعنوان.',
   LINE_NOT_SENT: 'الصنف لم يُرسل بعد. احذفه بدلًا من إلغائه.',
   LINE_CANCELLED: 'الصنف ملغي بالفعل.',
