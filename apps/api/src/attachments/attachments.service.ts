@@ -22,6 +22,8 @@ export type ParentType =
   | 'maintenance_order'
   | 'clinic_order'
   | 'clinic_approval'
+  | 'site_log'
+  | 'bank_guarantee'
   | 'clinic_consent';
 
 /** A file name there can say what is wrong with a patient: it stays out of the audit log. */

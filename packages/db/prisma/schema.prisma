@@ -7228,3 +7228,66 @@ model ProjectLineCost {
   @@index([tenantId, journalLineId])
   @@map("project_line_costs")
 }
+
+/// A day on site: what was done, and the labour and equipment there.
+model ProjectSiteLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  date      DateTime @db.Date
+  weather   String?
+  work      String?
+  issues    String?
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines ProjectSiteLogLine[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, projectId, date])
+  @@map("project_site_logs")
+}
+
+model ProjectSiteLogLine {
+  id       String   @id @default(uuid(7)) @db.Uuid
+  tenantId String   @map("tenant_id") @db.Uuid
+  logId    String   @map("log_id") @db.Uuid
+  position Int
+  kind     String
+  name     String
+  count    Int
+  hours    Decimal? @db.Decimal(6, 2)
+
+  log ProjectSiteLog @relation(fields: [tenantId, logId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, logId])
+  @@map("project_site_log_lines")
+}
+
+/// A letter of guarantee issued by a bank, followed until it comes back or is paid out.
+model ProjectGuarantee {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  projectId   String?   @map("project_id") @db.Uuid
+  type        String
+  bank        String
+  number      String
+  beneficiary String
+  amount      Decimal   @db.Decimal(20, 6)
+  issueDate   DateTime  @map("issue_date") @db.Date
+  expiryDate  DateTime  @map("expiry_date") @db.Date
+  status      String    @default("active")
+  closedOn    DateTime? @map("closed_on") @db.Date
+  notes       String?
+  createdBy   String    @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, bank, number])
+  @@index([tenantId, status, expiryDate])
+  @@index([tenantId, projectId])
+  @@map("project_guarantees")
+}
