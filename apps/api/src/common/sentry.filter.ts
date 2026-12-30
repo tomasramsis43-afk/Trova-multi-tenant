@@ -20,10 +20,15 @@ export function refusedByDatabase(exception: unknown): unknown {
     : exception;
 }
 
-/** A deadlock or a failed serialization saved nothing: the caller is asked to try again. */
-export function answeredByDatabase(exception: unknown): unknown {
+/**
+ * A deadlock or a failed serialization saved nothing: on the clinic routes, where merging
+ * two files can collide with another write, the caller is asked to try again. Elsewhere it
+ * stays a server error, which the till's sync relies on.
+ */
+export function answeredByDatabase(exception: unknown, path: string): unknown {
   if (exception instanceof HttpException) return exception;
-  if (isWriteConflict(exception)) return new ConflictException({ code: 'TRY_AGAIN' });
+  if (path.startsWith('/v1/clinic/') && isWriteConflict(exception))
+    return new ConflictException({ code: 'TRY_AGAIN' });
   return refusedByDatabase(exception);
 }
 
@@ -31,7 +36,8 @@ export function answeredByDatabase(exception: unknown): unknown {
 @Catch()
 export class SentryFilter extends BaseExceptionFilter {
   override catch(thrown: unknown, host: ArgumentsHost): void {
-    const exception = answeredByDatabase(thrown);
+    const path = host.switchToHttp().getRequest<{ url?: string }>().url ?? '';
+    const exception = answeredByDatabase(thrown, path);
     if (shouldReport(exception)) captureException(exception);
     super.catch(exception, host);
   }

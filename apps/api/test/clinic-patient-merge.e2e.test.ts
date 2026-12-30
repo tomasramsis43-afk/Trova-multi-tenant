@@ -387,7 +387,7 @@ describe('patient merge', () => {
     const done = await Promise.allSettled([cross(a, b), cross(b, a)]);
     const failed = done.flatMap((d) => (d.status === 'rejected' ? [d.reason as unknown] : []));
     expect(failed).toHaveLength(1);
-    const answer = answeredByDatabase(failed[0]) as ConflictException;
+    const answer = answeredByDatabase(failed[0], '/v1/clinic/patients') as ConflictException;
     expect([answer.getStatus(), answer.getResponse()]).toEqual([409, { code: 'TRY_AGAIN' }]);
   });
 
