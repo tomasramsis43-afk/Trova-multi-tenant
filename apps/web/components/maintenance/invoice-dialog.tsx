@@ -13,7 +13,7 @@ import { saleTax, type TaxCode } from '../journey/quick-item';
 import { isExactAmount } from '../sales/amounts';
 import { latin } from '../inventory/common';
 import { DialogButtons, grid, Pending, useLoad } from '../purchases/common';
-import { Dialog, Field, SelectField } from '../ui';
+import { Alert, Dialog, Field, SelectField } from '../ui';
 import { FailureAlert, MNT, useMntAccess, useMntSave, type Order } from './data';
 
 type ServiceItem = Named & { isStocked: boolean; sku?: string };
@@ -72,7 +72,9 @@ export function InvoiceDialog({
     MAINTENANCE_ERRORS,
   );
   const used = new Map<string, { name: string; price: string; gross: boolean; qty: string }>();
-  for (const l of order.parts.flatMap((p) => p.lines)) {
+  // Parts a contract includes are already paid for.
+  const covered = order.contract?.includesParts === true;
+  for (const l of covered ? [] : order.parts.flatMap((p) => p.lines)) {
     if (Number(l.qty) > Number(l.returnedQty)) {
       used.set(l.itemId, {
         name: l.nameAr,
@@ -175,6 +177,9 @@ export function InvoiceDialog({
       }
     >
       <FailureAlert failure={failure} />
+      {covered ? (
+        <Alert tone="info" title={tr('قطع الغيار مشمولة في عقد الصيانة، فلا تُضاف للفاتورة.')} />
+      ) : null}
       {!refs.data ? (
         <Pending error={refs.error} retry={refs.reload} />
       ) : (

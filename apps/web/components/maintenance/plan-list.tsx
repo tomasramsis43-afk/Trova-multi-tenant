@@ -81,7 +81,10 @@ export function PlanList({
                     {tr('إنشاء الأمر الآن')}
                   </button>
                 ) : null}
-                {manage ? (
+                {p.contractId ? (
+                  <Link href={`/maintenance/contracts/${p.contractId}`}>{tr('ضمن عقد')}</Link>
+                ) : null}
+                {manage && !p.contractId ? (
                   <>
                     <button
                       type="button"
