@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { TenantTx } from '@trova/db';
+import { Prisma, type TenantTx } from '@trova/db';
 import { mul, roundToCurrency } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
@@ -21,6 +21,7 @@ import {
   type Ctx,
 } from './common.js';
 import { StayMoneyService } from './money.service.js';
+import { listRates, priceList, type NightRates } from './pricing.js';
 
 export interface GuestInput {
   name: string;
@@ -33,7 +34,8 @@ export interface ReservationInput {
   customerId: string;
   arrival: string;
   departure: string;
-  nightlyRate: string;
+  /** Absent: priced from the list, night by night. */
+  nightlyRate?: string;
   taxCodeId: string;
   adults?: number;
   children?: number;
@@ -144,6 +146,11 @@ export class ReservationsService {
       departure: iso(r.departure),
       today: iso(await this.today(tx, ctx)),
       nightlyRate: r.nightlyRate.toFixed(),
+      nightRates: r.nightRates
+        ? Object.entries(r.nightRates as NightRates)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([day, rate]) => ({ day, rate }))
+        : null,
       adults: r.adults,
       children: r.children,
       source: r.source,
@@ -200,6 +207,9 @@ export class ReservationsService {
       where: { id: room.branchId },
       select: { code: true },
     });
+    const nightRates = input.nightlyRate
+      ? null
+      : listRates(await priceList(tx), room.typeId, arrival, nightsBetween(arrival, departure));
     const number = await nextSalesNumber(
       tx,
       ctx.tenantId,
@@ -217,7 +227,8 @@ export class ReservationsService {
         number,
         arrival,
         departure,
-        nightlyRate: input.nightlyRate,
+        nightlyRate: input.nightlyRate ?? Object.values(nightRates!)[0]!,
+        ...(nightRates ? { nightRates } : {}),
         taxCodeId: input.taxCodeId,
         adults: input.adults ?? 1,
         children: input.children ?? 0,
@@ -266,13 +277,27 @@ export class ReservationsService {
       }
     }
     await expectFree(tx, roomId, arrival, departure, today, id);
+    // A booking priced from the list keeps the nights agreed and prices the new ones.
+    const dated =
+      arrival.getTime() !== r.arrival.getTime() || departure.getTime() !== r.departure.getTime();
+    const nightRates =
+      !input.nightlyRate && r.nightRates && dated
+        ? listRates(
+            await priceList(tx),
+            room.typeId,
+            arrival,
+            nightsBetween(arrival, departure),
+            r.nightRates as NightRates,
+          )
+        : undefined;
     await tx.htlReservation.update({
       where: { id },
       data: {
         roomId,
         arrival,
         departure,
-        ...(input.nightlyRate ? { nightlyRate: input.nightlyRate } : {}),
+        ...(input.nightlyRate ? { nightlyRate: input.nightlyRate, nightRates: Prisma.DbNull } : {}),
+        ...(nightRates ? { nightRates, nightlyRate: Object.values(nightRates)[0]! } : {}),
         ...(input.adults === undefined ? {} : { adults: input.adults }),
         ...(input.children === undefined ? {} : { children: input.children }),
         ...(input.notes === undefined ? {} : { notes: input.notes }),

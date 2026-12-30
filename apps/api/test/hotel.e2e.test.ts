@@ -85,8 +85,7 @@ describe('the bill of a stay', () => {
   it('adds the fee on the room price alone', () => {
     expect(
       billOf({
-        nights: 3,
-        rate: '199.99',
+        rates: ['199.99', '199.99', '199.99'],
         charges: [{ qty: '2', unitPrice: '15' }],
         feePercent: '5',
         currency: 'SAR',
@@ -307,5 +306,110 @@ describe('cancellation fee, occupancy and the guest list', () => {
     await get(c.s, `/v1/hotel/guests?from=${day(1)}&to=${day(0)}`).expect(400);
     const viewer = await member(c, 'viewer@example.com', ['hotel.reservations.view']);
     await get(viewer, `/v1/hotel/guests?from=${day(0)}&to=${day(0)}`).expect(403);
+  });
+});
+
+describe('hotel price list', () => {
+  const night = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+
+  it('prices each night by season and weekend and keeps the agreed prices', async () => {
+    const x = await setup();
+    const { c } = x;
+    // Every weekday but one is a weekend night, so the three nights asked below differ.
+    const first = night(day(0));
+    await send(c.s, 'put', '/v1/hotel/settings', {
+      feePercent: '0',
+      weekendDays: [first],
+    }).expect(200);
+    await send(c.s, 'patch', `/v1/hotel/room-types/${x.type}`, { weekendPrice: '300' }).expect(200);
+    await send(c.s, 'post', '/v1/hotel/seasons', {
+      typeId: x.type,
+      name: 'موسم',
+      from: day(1),
+      to: day(1),
+      price: '500',
+    }).expect(201);
+    await send(c.s, 'post', '/v1/hotel/seasons', {
+      typeId: x.type,
+      name: 'متداخل',
+      from: day(1),
+      to: day(5),
+      price: '600',
+    }).expect(409);
+
+    const r1 = await x.room('101');
+    const free = (
+      await get(c.s, `/v1/hotel/availability?arrival=${day(0)}&departure=${day(3)}`).expect(200)
+    ).body;
+    expect(free[0]).toMatchObject({ total: '999.99', varies: true });
+
+    const made = await send(c.s, 'post', '/v1/hotel/reservations', {
+      roomId: r1,
+      customerId: x.guest,
+      arrival: day(0),
+      departure: day(3),
+      taxCodeId: x.tax,
+      source: 'هاتف',
+    }).expect(201);
+    const id = made.body.id as string;
+    const before = await folio(c, id);
+    expect(before.nightRates.map((n: { rate: string }) => n.rate)).toEqual([
+      '300',
+      '500',
+      '199.99',
+    ]);
+    expect(before.bill.total).toBe('999.99');
+
+    // A new price list changes nothing already agreed, and prices only the added night.
+    await send(c.s, 'patch', `/v1/hotel/room-types/${x.type}`, { nightlyPrice: '100' }).expect(200);
+    await send(c.s, 'patch', `/v1/hotel/reservations/${id}`, { departure: day(4) }).expect(200);
+    const longer = await folio(c, id);
+    expect(longer.nightRates.map((n: { rate: string }) => n.rate)).toEqual([
+      '300',
+      '500',
+      '199.99',
+      '100',
+    ]);
+
+    // One typed rate replaces the list.
+    await send(c.s, 'patch', `/v1/hotel/reservations/${id}`, { nightlyRate: '50' }).expect(200);
+    expect(await folio(c, id)).toMatchObject({ nightRates: null, nightlyRate: '50' });
+  });
+
+  it('invoices one line for each run of nights at one price', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    await send(c.s, 'post', '/v1/hotel/seasons', {
+      typeId: x.type,
+      name: 'موسم',
+      from: day(1),
+      to: day(1),
+      price: '500',
+    }).expect(201);
+    const r1 = await x.room('101');
+    const { id } = (
+      await send(c.s, 'post', '/v1/hotel/reservations', {
+        roomId: r1,
+        customerId: x.guest,
+        arrival: day(0),
+        departure: day(3),
+        taxCodeId: x.tax,
+      }).expect(201)
+    ).body;
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    const { bill } = await folio(c, id);
+    // The guest leaves on the booked day: all three nights are billed.
+    const { leaveNow } = await folio(c, id);
+    expect(leaveNow.nights).toBe(1);
+    const out = await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: day(3),
+      total: bill.total,
+      amount: bill.total,
+      accountId: x.cash,
+    }).expect(200);
+    const invoice = (await get(c.s, `/v1/sales/invoices/${out.body.invoiceId}`).expect(200)).body;
+    expect(invoice.lines.map((l: { qty: string }) => Number(l.qty))).toEqual([1, 1, 1]);
+    expect(invoice.total).toBe('899.98');
   });
 });

@@ -9,6 +9,8 @@ export const HOTEL_ERRORS: Record<string, string> = {
   ROOM_NOT_AVAILABLE: 'الغرفة موقوفة أو خارج الخدمة.',
   ROOM_NOT_READY: 'الغرفة ما زالت تحتاج إلى تنظيف.',
   ROOM_OTHER_BRANCH: 'الغرفة في فرع آخر.',
+  SEASON_OVERLAP: 'للنوع موسم آخر في بعض هذه الأيام.',
+  SEASON_NOT_FOUND: 'الموسم غير موجود.',
   ROOM_TAKEN: 'الغرفة محجوزة في هذه الفترة.',
   RESERVATION_NOT_FOUND: 'الحجز غير موجود.',
   RESERVATION_CLOSED: 'أُغلق الحجز ولا يمكن تعديله.',

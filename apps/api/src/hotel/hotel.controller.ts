@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -42,6 +43,7 @@ const count = z.number().int().min(0).max(20);
 const Type = {
   name: text(80),
   nightlyPrice: positive,
+  weekendPrice: positive.nullable().optional(),
   maxGuests: z.number().int().min(1).max(20).optional(),
 };
 const TypeBody = z.strictObject(Type);
@@ -53,12 +55,21 @@ const StateBody = z.strictObject({ state: z.enum(['clean', 'dirty', 'out_of_orde
 const SettingsBody = z.strictObject({
   feePercent: percent,
   feeName: text(80).nullable().optional(),
+  weekendDays: z.array(z.number().int().min(0).max(6)).max(6).optional(),
+});
+const SeasonBody = z.strictObject({
+  typeId: uuid,
+  name: text(80),
+  from: DateOnly,
+  to: DateOnly,
+  price: positive,
+  weekendPrice: positive.nullable().optional(),
 });
 const Reservation = {
   roomId: uuid,
   arrival: DateOnly,
   departure: DateOnly,
-  nightlyRate: positive,
+  nightlyRate: positive.optional(),
   adults: count.min(1).optional(),
   children: count.optional(),
   notes: text(500).nullable().optional(),
@@ -223,6 +234,30 @@ export class HotelController {
     @Body(new ZodPipe(TypePatch)) body: z.infer<typeof TypePatch>,
   ) {
     await inTenant(this.prisma, req, (tx) => this.rooms.updateType(tx, ctxOf(req), id, body));
+    return { id };
+  }
+
+  @Get('seasons')
+  @RequirePermission('hotel.rooms.view')
+  @BranchShared()
+  seasons(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.rooms.seasons(tx));
+  }
+
+  @Post('seasons')
+  @HttpCode(201)
+  @RequirePermission('hotel.rooms.manage')
+  createSeason(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(SeasonBody)) body: z.infer<typeof SeasonBody>,
+  ) {
+    return inTenant(this.prisma, req, (tx) => this.rooms.createSeason(tx, ctxOf(req), body));
+  }
+
+  @Delete('seasons/:id')
+  @RequirePermission('hotel.rooms.manage')
+  async removeSeason(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    await inTenant(this.prisma, req, (tx) => this.rooms.removeSeason(tx, ctxOf(req), id));
     return { id };
   }
 
