@@ -20,7 +20,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant } from './common.js';
-import { ShopFloorService, type StepAction } from './shop-floor.service.js';
+import { ShopFloorService } from './shop-floor.service.js';
 
 const Action = z.enum(['start', 'pause', 'done']);
 
@@ -46,7 +46,7 @@ export class ShopFloorController {
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Param('no', new ParseIntPipe()) no: number,
-    @Param('action', new ZodPipe(Action)) action: StepAction,
+    @Param('action', new ZodPipe(Action)) action: z.infer<typeof Action>,
   ) {
     return inTenant(this.prisma, req, (tx) => this.floor.act(tx, ctxOf(req), id, no, action));
   }
