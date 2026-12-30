@@ -27,7 +27,7 @@ import {
 } from '../authz/permission.guard.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
-import { companyDay, ctxOf, inTenant, may, phone, text, uuid } from './common.js';
+import { companyDay, ctxOf, inTenant, may, NO_SALE_REASONS, phone, text, uuid } from './common.js';
 import { LoadsService } from './loads.service.js';
 import { OpsService } from './ops.service.js';
 import { PhoneService } from './phone.service.js';
@@ -87,6 +87,12 @@ const VanBody = z.strictObject({
   warehouseId: uuid,
   lines: movedLines,
 });
+const SwapBody = z.strictObject({
+  id: uuid,
+  repId: uuid,
+  toRepId: uuid,
+  lines: movedLines,
+});
 const LoadsQuery = z.strictObject({
   repId: uuid.optional(),
   status: z.enum(['requested', 'loaded', 'rejected']).optional(),
@@ -98,6 +104,7 @@ const VisitBody = z
   .strictObject({
     customerId: uuid,
     outcome: z.enum(['visited', 'no_sale', 'closed']),
+    reason: z.enum(NO_SALE_REASONS).optional(),
     note: text(500).optional(),
     latitude: coordinate(90).optional(),
     longitude: coordinate(180).optional(),
@@ -142,11 +149,13 @@ const Op = z.discriminatedUnion('kind', [
       .min(1)
       .max(100),
     reason: text(300),
+    condition: z.enum(['good', 'damaged', 'expired']).optional(),
   }),
   z.strictObject({
     ...OpBase,
     kind: z.literal('visit'),
     outcome: z.enum(['visited', 'no_sale', 'closed']),
+    reason: z.enum(NO_SALE_REASONS).optional(),
     note: text(500).optional(),
     latitude: z.number().min(-90).max(90).optional(),
     longitude: z.number().min(-180).max(180).optional(),
@@ -442,6 +451,15 @@ export class DistributionController {
         b.lines,
         b.id,
       ),
+    }));
+  }
+
+  @Post('van-swaps')
+  @HttpCode(200)
+  @RequirePermission('distribution.load.manage')
+  swap(@Req() req: AuthzRequest, @Body(new ZodPipe(SwapBody)) b: z.infer<typeof SwapBody>) {
+    return this.inTenant(req, async (tx) => ({
+      transferId: await this.loads.swap(tx, ctxOf(req), b.repId, b.toRepId, b.lines, b.id),
     }));
   }
 

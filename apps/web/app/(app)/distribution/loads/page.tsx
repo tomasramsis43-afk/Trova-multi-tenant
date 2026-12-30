@@ -51,7 +51,7 @@ export default function LoadsPage() {
   const [asking, setAsking] = useState(false);
   const [moving, setMoving] = useState<{
     rep: { id: string; name: string };
-    direction: 'load' | 'unload';
+    direction: 'load' | 'unload' | 'swap';
     request?: Load;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +163,15 @@ export default function LoadsPage() {
                 >
                   {tr('استرجاع للمستودع')}
                 </button>
+                {(reps.data?.length ?? 0) > 1 ? (
+                  <button
+                    type="button"
+                    className="t-btn t-btn-ghost"
+                    onClick={() => setMoving({ rep: chosen, direction: 'swap' })}
+                  >
+                    {tr('تحويل لسيارة أخرى')}
+                  </button>
+                ) : null}
               </span>
             ) : null}
           </div>
@@ -189,7 +198,8 @@ export default function LoadsPage() {
           rep={moving.rep}
           request={moving.request}
           direction={moving.direction}
-          held={moving.direction === 'unload' ? van.data?.items : undefined}
+          held={moving.direction === 'load' ? undefined : van.data?.items}
+          others={reps.data?.filter((r) => r.isActive && r.id !== moving.rep.id)}
           vanWarehouseId={van.data?.warehouseId}
           onClose={() => setMoving(null)}
           onSaved={done}

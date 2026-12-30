@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
-import { DISTRIBUTION_ERRORS } from '../../lib/messages/distribution';
+import { DISTRIBUTION_ERRORS, NO_SALE_REASONS } from '../../lib/messages/distribution';
 import { DialogButtons, errorText } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { DIST, OUTCOME, type Outcome, type Shop } from './data';
@@ -28,13 +28,14 @@ export function VisitDialog({
 }: {
   shop: Shop;
   /** What is already recorded today, to correct it. */
-  visit?: { outcome: Outcome; note: string | null } | null;
+  visit?: { outcome: Outcome; reason?: string | null; note: string | null } | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [outcome, setOutcome] = useState<Exclude<Outcome, 'sold'>>(
     visit && visit.outcome !== 'sold' ? visit.outcome : 'visited',
   );
+  const [why, setWhy] = useState(visit?.reason ?? '');
   const [note, setNote] = useState(visit?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +49,7 @@ export function VisitDialog({
         body: {
           customerId: shop.id,
           outcome,
+          ...(outcome === 'no_sale' ? { reason: why } : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
           ...(await position()),
         },
@@ -63,7 +65,13 @@ export function VisitDialog({
     <Dialog
       title={shop.nameAr}
       onClose={onClose}
-      footer={<DialogButtons onClose={onClose} disabled={busy} onSave={() => void submit()} />}
+      footer={
+        <DialogButtons
+          onClose={onClose}
+          disabled={busy || (outcome === 'no_sale' && !why)}
+          onSave={() => void submit()}
+        />
+      }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <SelectField
@@ -77,6 +85,21 @@ export function VisitDialog({
           </option>
         ))}
       </SelectField>
+      {outcome === 'no_sale' ? (
+        <SelectField
+          label={tr('سبب عدم البيع')}
+          required
+          value={why}
+          onChange={(e) => setWhy(e.target.value)}
+        >
+          <option value="">{tr('اختر')}</option>
+          {Object.entries(NO_SALE_REASONS).map(([key, label]) => (
+            <option key={key} value={key}>
+              {tr(label)}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
       <Field
         label={tr('ملاحظة (اختياري)')}
         maxLength={500}

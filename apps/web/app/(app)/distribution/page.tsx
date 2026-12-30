@@ -16,7 +16,7 @@ import { Empty, Field } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { tr } from '../../../lib/i18n';
 import { today } from '../../../lib/ledger';
-import { DISTRIBUTION_ERRORS } from '../../../lib/messages/distribution';
+import { DISTRIBUTION_ERRORS, NO_SALE_REASONS } from '../../../lib/messages/distribution';
 
 const VisitDialog = dynamic(
   () => import('../../../components/distribution/visit-dialog').then((m) => m.VisitDialog),
@@ -136,6 +136,9 @@ export default function DistributionDayPage() {
                       {' '}
                       {[s.customer.district, s.customer.city].filter(Boolean).join(' · ')}
                     </span>
+                    {s.visit?.reason ? (
+                      <span className="t-muted"> · {tr(NO_SALE_REASONS[s.visit.reason]!)}</span>
+                    ) : null}
                     {s.visit?.note ? <span className="t-muted"> · {s.visit.note}</span> : null}
                   </span>
                   <span className="t-row t-push">

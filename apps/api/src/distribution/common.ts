@@ -31,5 +31,21 @@ export function audit(
   });
 }
 
+/** Why a visit ended without a sale. */
+export const NO_SALE_REASONS = [
+  'has_stock',
+  'price',
+  'no_cash',
+  'owner_absent',
+  'competitor',
+  'credit_hold',
+  'no_demand',
+  'other',
+] as const;
+export type NoSaleReason = (typeof NO_SALE_REASONS)[number];
+
+/** The code of the warehouse that damaged and expired returns go to. */
+export const DAMAGED_CODE = 'DMG';
+
 /** 0 is Sunday, as the route's weekdays. */
 export const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay();

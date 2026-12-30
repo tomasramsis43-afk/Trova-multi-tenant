@@ -5545,6 +5545,7 @@ model DistVisit {
   customerId String   @map("customer_id") @db.Uuid
   date       DateTime @db.Date
   outcome    String
+  reason     String?
   note       String?
   latitude   Decimal? @db.Decimal(9, 6)
   longitude  Decimal? @db.Decimal(9, 6)
