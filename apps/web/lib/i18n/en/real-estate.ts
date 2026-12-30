@@ -310,4 +310,15 @@ export const realEstate: Dictionary = {
   'أحد العقود موقّع باسم مالك سابق للعقار. سجّل دون دفع، وسجّل الدفع من كشف المالك.':
     "One contract was signed for a previous owner of the property. Record the bill unpaid, and record the payment from the owner's statement.",
   'لا تُحمَّل على أحد': 'Charged to no one',
+  'من المستأجر': 'From the tenant',
+  'تذكير واتساب': 'WhatsApp reminder',
+  'صفحة المستأجر': 'Tenant page',
+  'لا يوجد رابط فعّال لهذا العقد.': 'There is no active link for this contract.',
+  'رابط خاص يرى منه المستأجر أقساط هذا العقد ويرسل بلاغ صيانة. من يملك الرابط يرى ما فيه، فأرسله للمستأجر وحده.':
+    "A private link where the tenant sees this contract's instalments and reports faults. Anyone holding the link sees it, so send it only to the tenant.",
+  'يوجد رابط فعّال منذ {date}.': 'A link has been active since {date}.',
+  'انسخه الآن؛ لن يظهر مرة أخرى.': 'Copy it now; it is not shown again.',
+  نسخ: 'Copy',
+  'إرسال بواتساب': 'Send by WhatsApp',
+  'رابط جديد (يوقف السابق)': 'New link (stops the previous one)',
 };

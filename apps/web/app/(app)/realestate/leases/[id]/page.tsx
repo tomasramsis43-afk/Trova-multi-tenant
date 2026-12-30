@@ -15,6 +15,7 @@ import {
   LeaseEditDialog,
   RepriceDialog,
 } from '../../../../../components/real-estate/lease-changes';
+import { PortalDialog } from '../../../../../components/real-estate/portal-dialog';
 import { LeaseDialog } from '../../../../../components/real-estate/lease-dialog';
 import { DialogButtons, Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../../../../../components/ui';
@@ -34,6 +35,7 @@ type Open =
   | { kind: 'renew' }
   | { kind: 'edit' }
   | { kind: 'reprice' }
+  | { kind: 'portal' }
   | null;
 
 const left = (r: Installment) => (Number(r.amount) - Number(r.paid)).toFixed(2);
@@ -228,6 +230,15 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                 {tr('تغيير قيمة الإيجار')}
               </button>
             </>
+          ) : null}
+          {manage && l.status !== 'cancelled' ? (
+            <button
+              type="button"
+              className="t-btn t-btn-ghost"
+              onClick={() => setOpen({ kind: 'portal' })}
+            >
+              {tr('صفحة المستأجر')}
+            </button>
           ) : null}
           {manage && l.status === 'active' && l.startDate > today() ? (
             <button
@@ -487,6 +498,9 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
       ) : null}
       {open?.kind === 'reprice' ? (
         <RepriceDialog lease={l} onClose={() => setOpen(null)} onSaved={saved} />
+      ) : null}
+      {open?.kind === 'portal' ? (
+        <PortalDialog id={id} phone={l.phone} onClose={() => setOpen(null)} />
       ) : null}
       {open?.kind === 'cancel' ? (
         <Dialog

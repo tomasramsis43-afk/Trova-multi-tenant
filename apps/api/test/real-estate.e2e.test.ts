@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { schedule } from '../src/real-estate/schedule.js';
-import { company, get, join, member, send, useApp, type Co } from './harness.js';
+import { app, company, get, join, member, send, useApp, type Co } from './harness.js';
 
 useApp();
 
@@ -1070,5 +1071,36 @@ describe('utility and service bills', () => {
     await send(c.s, 'post', `/v1/realestate/collections/${taken}/reverse`).expect(200);
     await send(c.s, 'post', cancel).expect(200);
     expect((await detail(c, id)).installments.at(-1)!.cancelled).toBe(true);
+  });
+});
+
+describe('the tenant’s page', () => {
+  it('shows their own contract only, takes a fault report and dies with the link', async () => {
+    const x = await setup();
+    const { c } = x;
+    const unitId = await unit(c);
+    const id = await lease(c, x, unitId, { deposit: '0' });
+    const link = `/v1/realestate/leases/${id}/portal`;
+    expect((await get(c.s, link).expect(200)).body.since).toBeNull();
+    const first = (await send(c.s, 'post', link).expect(201)).body.token as string;
+    const second = (await send(c.s, 'post', link).expect(201)).body.token as string;
+    const open = (token: string) =>
+      request(app.getHttpServer()).get('/v1/public/tenant-portal').set('x-tenant-token', token);
+    await open(first).expect(404);
+    await open('x'.repeat(43)).expect(404);
+    const page = (await open(second).expect(200)).body;
+    expect([page.tenant, page.unit, page.installments.length]).toEqual(['مستأجر', '101', 4]);
+    const report = (title: string) =>
+      request(app.getHttpServer())
+        .post('/v1/public/tenant-portal/requests')
+        .set('x-tenant-token', second)
+        .send({ title });
+    for (let i = 0; i < 5; i++) await report(`عطل ${i}`).expect(201);
+    await report('عطل زائد').expect(429);
+    const [row] = (await get(c.s, '/v1/realestate/requests').expect(200)).body;
+    expect([row.fromTenant, row.tenant]).toEqual([true, 'مستأجر']);
+    await send(c.s, 'delete', link).expect(204);
+    await open(second).expect(404);
+    await send(c.s, 'delete', link).expect(404);
   });
 });

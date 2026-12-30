@@ -101,6 +101,7 @@ export default function RequestsPage() {
                     <td data-label={tr('الطلب')} className="c-title">
                       {r.title}
                       {r.details ? <div className="t-muted">{r.details}</div> : null}
+                      {r.fromTenant ? <div className="t-muted">{tr('من المستأجر')}</div> : null}
                     </td>
                     <td data-label={tr('الوحدة')}>
                       {r.property} - {r.unit}

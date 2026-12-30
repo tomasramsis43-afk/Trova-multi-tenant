@@ -60,5 +60,6 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   CHARGE_HAS_MONEY: 'لا يمكن الإلغاء بعد فوترة أحد المستأجرين أو تسجيل تحصيل عليه.',
   BILL_OWNER_CHANGED:
     'أحد العقود موقّع باسم مالك سابق للعقار. سجّل دون دفع، وسجّل الدفع من كشف المالك.',
+  PORTAL_LINK_NOT_FOUND: 'لا يوجد رابط فعّال لهذا العقد.',
   CHART_GROUP_MISSING: 'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.',
 };
