@@ -352,9 +352,10 @@ const absences: ReportDef = {
 
 /** Recorded scores of the period's assessments; a student with no score is not counted. */
 const SCORES = (q: ReportInput) => Prisma.sql`(
-  SELECT a.id AS assessment_id, a.group_id, a.title, a.date, a.max_score, a.created_at,
+  SELECT a.id AS assessment_id, a.group_id, u.name AS subject, a.title, a.date, a.max_score, a.created_at,
          e.id AS enrollment_id, e.student_id, c.score
     FROM sc_assessments a
+    LEFT JOIN sc_subjects u ON u.tenant_id = a.tenant_id AND u.id = a.subject_id
     JOIN sc_scores c ON c.tenant_id = a.tenant_id AND c.assessment_id = a.id
     JOIN sc_enrollments e ON e.tenant_id = c.tenant_id AND e.id = c.enrollment_id
    WHERE ${dates(q, Prisma.sql`a.date`)} AND ${q.inBranch(Prisma.sql`e.branch_id`)}
@@ -374,13 +375,13 @@ const results: ReportDef = {
   period: 'range',
   async run(q) {
     const rows = await q.tx.$queryRaw<Row[]>`
-      SELECT g.id::text AS id, to_char(x.date, 'YYYY-MM-DD') AS day, g.name, x.title,
+      SELECT g.id::text AS id, to_char(x.date, 'YYYY-MM-DD') AS day, g.name, x.subject, x.title,
              x.max_score::text AS max, count(*)::int AS students,
              round(avg(x.score), 2)::text AS average, ${AVERAGE} AS "averageShare",
              ${HALF} AS half, max(x.score)::text AS highest, min(x.score)::text AS lowest
         FROM ${SCORES(q)} x
         JOIN sc_groups g ON g.id = x.group_id
-       GROUP BY g.id, g.name, x.assessment_id, x.title, x.date, x.max_score, x.created_at
+       GROUP BY g.id, g.name, x.assessment_id, x.subject, x.title, x.date, x.max_score, x.created_at
        ORDER BY x.date, g.name, x.created_at
        LIMIT 5001`;
     const [figures] = await q.tx.$queryRaw<Row[]>`
@@ -410,6 +411,31 @@ const studentResults: ReportDef = {
   },
 };
 
+/** Each teacher's week: the lessons of classes that are on and have not ended. */
+const teacherLoad: ReportDef = {
+  id: 'school-teacher-load',
+  module: 'school',
+  needs: [SEES],
+  period: 'now',
+  sums: ['lessons', 'hours'],
+  async run(q) {
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT t.name AS teacher, count(DISTINCT p.group_id)::int AS classes,
+             string_agg(DISTINCT s.name, '، ') AS subjects, count(*)::int AS lessons,
+             round(sum(p.ends_min - p.starts_min) / 60.0, 2)::text AS hours
+        FROM sc_periods p
+        JOIN sc_groups g ON g.id = p.group_id
+        JOIN sc_subjects s ON s.id = p.subject_id
+        LEFT JOIN sc_teachers t ON t.id = p.teacher_id
+       WHERE g.is_active AND (g.ends_on IS NULL OR g.ends_on >= ${q.today}::date)
+         AND ${q.inBranch(Prisma.sql`g.branch_id`)}
+       GROUP BY t.id, t.name
+       ORDER BY sum(p.ends_min - p.starts_min) DESC, t.name
+       LIMIT 5001`;
+    return { rows };
+  },
+};
+
 export const SCHOOL_REPORTS: readonly ReportDef[] = [
   enrollment,
   movement,
@@ -422,4 +448,5 @@ export const SCHOOL_REPORTS: readonly ReportDef[] = [
   absences,
   results,
   studentResults,
+  teacherLoad,
 ];

@@ -1091,6 +1091,12 @@ export const PERMISSIONS: readonly PermissionDef[] = [
     nameEn: 'View students, classes and courses',
   },
   {
+    key: 'school.classes.view_all',
+    module: 'school',
+    nameAr: 'عرض كل الفصول وليس فصول المعلم وحدها',
+    nameEn: 'View every class, not only those one teaches',
+  },
+  {
     key: 'school.students.manage',
     module: 'school',
     nameAr: 'إضافة الطلاب والفصول والدورات وتعديلها',

@@ -7,8 +7,8 @@ import { today } from '../../lib/ledger';
 import { SCHOOL_ERRORS } from '../../lib/messages/school';
 import { latin } from '../inventory/common';
 import { Pending, useLoad } from '../purchases/common';
-import { Alert, Empty, Field } from '../ui';
-import { MARKS, SCHOOL, type Grades, type Mark, type Sheet } from './data';
+import { Alert, Empty, Field, SelectField } from '../ui';
+import { MARKS, SCHOOL, type Grades, type Subject, type Mark, type Sheet } from './data';
 import { useSave } from './dialogs';
 
 /** The day's register: everyone starts present, and one tap changes it. */
@@ -130,6 +130,8 @@ export function GradesPanel({ groupId, writable }: { groupId: string; writable: 
   const [chosen, setChosen] = useState('');
   const [title, setTitle] = useState('');
   const [max, setMax] = useState('100');
+  const [subject, setSubject] = useState('');
+  const subjects = useLoad(() => api<Subject[]>(`${SCHOOL}/subjects`), '', SCHOOL_ERRORS);
   const data = useLoad(
     () => api<Grades>(`${SCHOOL}/groups/${groupId}/grades`),
     groupId,
@@ -153,6 +155,22 @@ export function GradesPanel({ groupId, writable }: { groupId: string; writable: 
             value={title}
             onChange={(e) => setTitle(e.target.value)}
           />
+          {subjects.data?.length ? (
+            <SelectField
+              label={tr('المادة (اختياري)')}
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+            >
+              <option value="">—</option>
+              {subjects.data
+                .filter((s) => s.isActive)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+            </SelectField>
+          ) : null}
           <Field
             label={tr('من')}
             inputMode="decimal"
@@ -167,7 +185,7 @@ export function GradesPanel({ groupId, writable }: { groupId: string; writable: 
               void save(() =>
                 api<{ id: string }>(`${SCHOOL}/groups/${groupId}/assessments`, {
                   method: 'POST',
-                  body: { title: title.trim(), maxScore: limit },
+                  body: { title: title.trim(), maxScore: limit, subjectId: subject || null },
                 }).then((r) => setChosen(r.id)),
               )
             }
@@ -189,7 +207,7 @@ export function GradesPanel({ groupId, writable }: { groupId: string; writable: 
                 className={`t-btn t-btn-sm ${a.id === current.id ? 't-btn-secondary' : 't-btn-ghost'}`}
                 onClick={() => setChosen(a.id)}
               >
-                {a.title}
+                {a.subject ? `${a.subject}: ${a.title}` : a.title}
               </button>
             ))}
           </div>

@@ -13,7 +13,7 @@ import { QuickCustomer } from '../journey/quick-customer';
 import { DialogButtons, errorText, useLoad } from '../purchases/common';
 import { CUSTOMERS, type Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { SCHOOL, words, type Group, type Options, type Student } from './data';
+import { SCHOOL, words, type Group, type Options, type Student, type Teachers } from './data';
 
 /** Sends one form; the dialog stays open with the reason when the server says no. */
 export function useSave(onSaved: () => void) {
@@ -51,7 +51,8 @@ export function GroupDialog({
   const w = words(access.company.sector);
   const [name, setName] = useState(group?.name ?? '');
   const [level, setLevel] = useState(group?.level ?? '');
-  const [teacher, setTeacher] = useState(group?.teacher ?? '');
+  const [teacherId, setTeacher] = useState(group?.teacherId ?? '');
+  const staff = useLoad(() => api<Teachers>(`${SCHOOL}/teachers`), '', SCHOOL_ERRORS);
   const [fee, setFee] = useState(group?.fee ?? '');
   const [startsOn, setStarts] = useState(group?.startsOn ?? today());
   const [endsOn, setEnds] = useState(group?.endsOn ?? '');
@@ -74,7 +75,9 @@ export function GroupDialog({
       const body = {
         name: name.trim(),
         level: level.trim() || null,
-        teacher: teacher.trim() || null,
+        teacherId: teacherId || null,
+        // A name typed before there were teacher records is replaced once a teacher is chosen.
+        ...(teacherId ? { teacher: null } : {}),
         fee: price,
         startsOn,
         endsOn: endsOn || null,
@@ -97,7 +100,20 @@ export function GroupDialog({
       {error ? <Alert tone="bad" title={error} /> : null}
       <Field label={tr(w.groupName)} value={name} onChange={(e) => setName(e.target.value)} />
       <Field label={tr(w.level)} value={level} onChange={(e) => setLevel(e.target.value)} />
-      <Field label={tr(w.teacher)} value={teacher} onChange={(e) => setTeacher(e.target.value)} />
+      <SelectField
+        label={tr(w.classTeacher)}
+        value={teacherId}
+        onChange={(e) => setTeacher(e.target.value)}
+      >
+        <option value="">{group?.teacher && !group.teacherId ? group.teacher : '—'}</option>
+        {(staff.data?.teachers ?? [])
+          .filter((t) => t.isActive || t.id === group?.teacherId)
+          .map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+      </SelectField>
       <Field
         label={tr('الرسوم كاملة شاملة الضريبة')}
         inputMode="decimal"

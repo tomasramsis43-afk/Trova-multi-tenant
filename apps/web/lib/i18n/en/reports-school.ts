@@ -77,4 +77,11 @@ export const schoolReports: Dictionary = {
   'مجموع الدرجات': 'Total score',
   'من أصل': 'Out of',
   'النسبة المئوية': 'Percentage',
+  'نصاب المعلمين من الحصص': 'Teaching load',
+  'الحصص الأسبوعية لكل معلم أو مدرب وساعاتها في الفصول والدورات النشطة.':
+    'Weekly lessons and hours of each teacher in running classes and courses.',
+  'الفصول أو الدورات': 'Classes or courses',
+  المواد: 'Subjects',
+  'الحصص أسبوعيًا': 'Lessons a week',
+  'الساعات أسبوعيًا': 'Hours a week',
 };

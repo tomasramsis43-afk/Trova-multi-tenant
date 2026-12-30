@@ -78,7 +78,8 @@ describe('own opportunities and projects', () => {
     await admin.query('ALTER TABLE roles NO FORCE ROW LEVEL SECURITY');
     const rows = await admin.query(
       `SELECT p.permission_key FROM role_permissions p JOIN roles r ON r.id = p.role_id
-        WHERE p.permission_key LIKE '%view_all' AND p.tenant_id = $1
+        WHERE p.permission_key IN ('crm.leads.view_all', 'projects.projects.view_all')
+          AND p.tenant_id = $1
           AND r.key NOT LIKE 'std\\_%'`,
       [c.o.companyId],
     );

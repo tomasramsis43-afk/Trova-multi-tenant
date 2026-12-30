@@ -7,10 +7,18 @@ import { AcademicsService } from './academics.service.js';
 import { FeesService } from './fees.service.js';
 import { RegistryService } from './registry.service.js';
 import { SchoolController } from './school.controller.js';
+import { TimetableService } from './timetable.service.js';
 
 @Module({
   imports: [AuthModule, SalesModule],
   controllers: [SchoolController],
-  providers: [RegistryService, FeesService, AcademicsService, AuthzService, PermissionGuard],
+  providers: [
+    RegistryService,
+    FeesService,
+    AcademicsService,
+    TimetableService,
+    AuthzService,
+    PermissionGuard,
+  ],
 })
 export class SchoolModule {}

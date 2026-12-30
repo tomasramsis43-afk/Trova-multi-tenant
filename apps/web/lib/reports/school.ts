@@ -219,6 +219,7 @@ export const SCHOOL_REPORTS: readonly ReportInfo[] = [
     columns: [
       DAY,
       OF_GROUP,
+      { key: 'subject', title: 'المادة' },
       { key: 'title', title: 'اسم التقييم' },
       { key: 'max', title: 'الدرجة العظمى', type: 'qty' },
       { key: 'students', title: 'المرصود لهم', type: 'count' },
@@ -242,6 +243,21 @@ export const SCHOOL_REPORTS: readonly ReportInfo[] = [
       { key: 'score', title: 'مجموع الدرجات', type: 'qty' },
       { key: 'max', title: 'من أصل', type: 'qty' },
       { key: 'share', title: 'النسبة المئوية', type: 'percent' },
+    ],
+  },
+  {
+    ...BASE,
+    id: 'school-teacher-load',
+    title: 'نصاب المعلمين من الحصص',
+    about: 'الحصص الأسبوعية لكل معلم أو مدرب وساعاتها في الفصول والدورات النشطة.',
+    period: 'now',
+    bar: 'hours',
+    columns: [
+      { key: 'teacher', title: 'المعلم أو المدرب' },
+      { key: 'classes', title: 'الفصول أو الدورات', type: 'count' },
+      { key: 'subjects', title: 'المواد' },
+      { key: 'lessons', title: 'الحصص أسبوعيًا', type: 'count' },
+      { key: 'hours', title: 'الساعات أسبوعيًا', type: 'qty' },
     ],
   },
 ];

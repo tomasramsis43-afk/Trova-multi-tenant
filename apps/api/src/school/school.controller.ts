@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -12,6 +13,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import type { TenantTx } from '@trova/db';
 import { z } from 'zod';
 import { DateOnly } from '../accounting/dates.js';
 import { SessionGuard } from '../auth/session.guard.js';
@@ -28,8 +30,10 @@ import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
 import { AcademicsService } from './academics.service.js';
+import { classesOf, requireClass } from './access.js';
 import { FeesService } from './fees.service.js';
 import { RegistryService } from './registry.service.js';
+import { TimetableService } from './timetable.service.js';
 
 const money = z.string().regex(/^\d{1,12}(\.\d{1,4})?$/);
 const positive = money.refine((v) => Number(v) > 0);
@@ -39,6 +43,7 @@ const Group = {
   name: text(120),
   level: text(60).nullable().optional(),
   teacher: text(120).nullable().optional(),
+  teacherId: uuid.nullable().optional(),
   fee: money,
   startsOn: DateOnly,
   endsOn: DateOnly.nullable().optional(),
@@ -94,6 +99,7 @@ const MarksBody = z.strictObject({
 });
 const AssessmentBody = z.strictObject({
   title: text(120),
+  subjectId: uuid.nullable().optional(),
   maxScore: mark.refine((v) => Number(v) > 0),
   date: DateOnly.optional(),
 });
@@ -104,6 +110,22 @@ const ScoresBody = z.strictObject({
     .max(500)
     .refine((v) => new Set(v.map((m) => m.enrollmentId)).size === v.length),
 });
+
+const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const PeriodBody = z.strictObject({
+  subjectId: uuid,
+  teacherId: uuid.nullable().optional(),
+  weekday: z.number().int().min(0).max(6),
+  starts: clockTime,
+  ends: clockTime,
+  room: text(60).nullable().optional(),
+});
+const SubjectBody = z.strictObject({ name: text(80) });
+const SubjectPatch = z.strictObject({ name: text(80), isActive: z.boolean() }).partial();
+const Teacher = { name: text(120), userId: uuid.nullable().optional() };
+const TeacherBody = z.strictObject(Teacher);
+const TeacherPatch = z.strictObject({ ...Teacher, isActive: z.boolean() }).partial();
+const TimetableQuery = z.strictObject({ groupId: uuid.optional(), teacherId: uuid.optional() });
 
 /** A class's fee is not for who only teaches. */
 const seesFees = (req: AuthzRequest) =>
@@ -120,7 +142,16 @@ export class SchoolController {
     private readonly registry: RegistryService,
     private readonly fees: FeesService,
     private readonly academics: AcademicsService,
+    private readonly timetables: TimetableService,
   ) {}
+
+  /** Runs for a class only if the member may open it. */
+  private inClass<T>(req: AuthzRequest, groupId: string, fn: (tx: TenantTx) => Promise<T>) {
+    return inTenant(this.prisma, req, async (tx) => {
+      await requireClass(tx, req, groupId);
+      return fn(tx);
+    });
+  }
 
   @Get('options')
   @RequireAnyPermission('school.students.manage', 'school.collect', 'school.enroll')
@@ -138,7 +169,9 @@ export class SchoolController {
   groups(@Req() req: AuthzRequest) {
     const scope = branchScope(req);
     const money = seesFees(req);
-    return inTenant(this.prisma, req, (tx) => this.registry.groups(tx, ctxOf(req), scope, money));
+    return inTenant(this.prisma, req, async (tx) =>
+      this.registry.groups(tx, ctxOf(req), scope, money, await classesOf(tx, req)),
+    );
   }
 
   @Get('groups/:id')
@@ -147,7 +180,7 @@ export class SchoolController {
   group(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
     const money = seesFees(req);
-    return inTenant(this.prisma, req, (tx) => this.registry.group(tx, scope, id, money));
+    return this.inClass(req, id, (tx) => this.registry.group(tx, scope, id, money));
   }
 
   @Post('groups')
@@ -187,7 +220,9 @@ export class SchoolController {
     @Query(new ZodPipe(StudentQuery)) q: z.infer<typeof StudentQuery>,
   ) {
     const manage = AuthzService.allows(req.grants!, 'school.students.manage');
-    return inTenant(this.prisma, req, (tx) => this.registry.students(tx, manage, q.search));
+    return inTenant(this.prisma, req, async (tx) =>
+      this.registry.students(tx, manage, await classesOf(tx, req), q.search),
+    );
   }
 
   @Get('students/:id')
@@ -195,7 +230,9 @@ export class SchoolController {
   @BranchScoped()
   student(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) => this.academics.record(tx, scope, id));
+    return inTenant(this.prisma, req, async (tx) =>
+      this.academics.record(tx, scope, await classesOf(tx, req), id),
+    );
   }
 
   @Post('students')
@@ -301,7 +338,7 @@ export class SchoolController {
     @Query(new ZodPipe(DayQuery)) q: z.infer<typeof DayQuery>,
   ) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) =>
+    return this.inClass(req, id, (tx) =>
       this.academics.attendance(tx, ctxOf(req), scope, id, q.date),
     );
   }
@@ -315,7 +352,7 @@ export class SchoolController {
     @Body(new ZodPipe(MarksBody)) body: z.infer<typeof MarksBody>,
   ) {
     const scope = branchScope(req);
-    await inTenant(this.prisma, req, (tx) =>
+    await this.inClass(req, id, (tx) =>
       this.academics.mark(tx, ctxOf(req), scope, id, body.date, body.marks),
     );
     return { id };
@@ -326,7 +363,7 @@ export class SchoolController {
   @BranchScoped()
   grades(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) => this.academics.grades(tx, scope, id));
+    return this.inClass(req, id, (tx) => this.academics.grades(tx, scope, id));
   }
 
   @Post('groups/:id/assessments')
@@ -339,7 +376,7 @@ export class SchoolController {
     @Body(new ZodPipe(AssessmentBody)) body: z.infer<typeof AssessmentBody>,
   ) {
     const scope = branchScope(req);
-    return inTenant(this.prisma, req, (tx) =>
+    return this.inClass(req, id, (tx) =>
       this.academics.createAssessment(tx, ctxOf(req), scope, id, body),
     );
   }
@@ -353,8 +390,115 @@ export class SchoolController {
     @Body(new ZodPipe(ScoresBody)) body: z.infer<typeof ScoresBody>,
   ) {
     const scope = branchScope(req);
+    await inTenant(this.prisma, req, async (tx) => {
+      const assessment = await tx.scAssessment.findUnique({
+        where: { id },
+        select: { groupId: true },
+      });
+      if (assessment) await requireClass(tx, req, assessment.groupId);
+      await this.academics.score(tx, ctxOf(req), scope, id, body.scores);
+    });
+    return { id };
+  }
+
+  @Get('subjects')
+  @RequirePermission('school.students.view')
+  @BranchShared()
+  subjects(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.timetables.subjects(tx));
+  }
+
+  @Post('subjects')
+  @HttpCode(201)
+  @RequirePermission('school.students.manage')
+  createSubject(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(SubjectBody)) body: z.infer<typeof SubjectBody>,
+  ) {
+    return inTenant(this.prisma, req, (tx) =>
+      this.timetables.createSubject(tx, ctxOf(req), body.name),
+    );
+  }
+
+  @Patch('subjects/:id')
+  @RequirePermission('school.students.manage')
+  async updateSubject(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(SubjectPatch)) body: z.infer<typeof SubjectPatch>,
+  ) {
     await inTenant(this.prisma, req, (tx) =>
-      this.academics.score(tx, ctxOf(req), scope, id, body.scores),
+      this.timetables.updateSubject(tx, ctxOf(req), id, body),
+    );
+    return { id };
+  }
+
+  @Get('teachers')
+  @RequirePermission('school.students.view')
+  @BranchShared()
+  teachers(@Req() req: AuthzRequest) {
+    const manage = AuthzService.allows(req.grants!, 'school.students.manage');
+    return inTenant(this.prisma, req, (tx) => this.timetables.teachers(tx, ctxOf(req), manage));
+  }
+
+  @Post('teachers')
+  @HttpCode(201)
+  @RequirePermission('school.students.manage')
+  createTeacher(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(TeacherBody)) body: z.infer<typeof TeacherBody>,
+  ) {
+    return inTenant(this.prisma, req, (tx) => this.timetables.createTeacher(tx, ctxOf(req), body));
+  }
+
+  @Patch('teachers/:id')
+  @RequirePermission('school.students.manage')
+  async updateTeacher(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(TeacherPatch)) body: z.infer<typeof TeacherPatch>,
+  ) {
+    await inTenant(this.prisma, req, (tx) =>
+      this.timetables.updateTeacher(tx, ctxOf(req), id, body),
+    );
+    return { id };
+  }
+
+  @Get('timetable')
+  @RequirePermission('school.students.view')
+  @BranchScoped()
+  timetable(
+    @Req() req: AuthzRequest,
+    @Query(new ZodPipe(TimetableQuery)) q: z.infer<typeof TimetableQuery>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, async (tx) =>
+      this.timetables.timetable(tx, scope, await classesOf(tx, req), q),
+    );
+  }
+
+  @Post('groups/:id/periods')
+  @HttpCode(201)
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  addPeriod(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(PeriodBody)) body: z.infer<typeof PeriodBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.timetables.addPeriod(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Delete('periods/:id')
+  @RequirePermission('school.students.manage')
+  @BranchScoped()
+  async removePeriod(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.timetables.removePeriod(tx, ctxOf(req), scope, id),
     );
     return { id };
   }

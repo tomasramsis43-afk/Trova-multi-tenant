@@ -17,6 +17,7 @@ export interface Group {
   name: string;
   level: string | null;
   teacher: string | null;
+  teacherId: string | null;
   /** Null for who may not see money. */
   fee: string | null;
   startsOn: string;
@@ -110,7 +111,13 @@ export interface Sheet {
   students: { enrollmentId: string; student: string; status: Mark | null }[];
 }
 export interface Grades {
-  assessments: { id: string; title: string; maxScore: string; date: string }[];
+  assessments: {
+    id: string;
+    title: string;
+    subject: string | null;
+    maxScore: string;
+    date: string;
+  }[];
   students: { enrollmentId: string; student: string; scores: Record<string, string> }[];
 }
 export interface StudentRecord {
@@ -127,6 +134,38 @@ export interface StudentRecord {
   }[];
 }
 
+export interface Subject {
+  id: string;
+  name: string;
+  isActive: boolean;
+}
+export interface Teachers {
+  teachers: {
+    id: string;
+    name: string;
+    isActive: boolean;
+    /** Only for who manages the school. */
+    userId?: string | null;
+    user?: string | null;
+  }[];
+  members: { userId: string; email: string }[];
+}
+export interface Period {
+  id: string;
+  groupId: string;
+  group: string;
+  subjectId: string;
+  subject: string;
+  teacherId: string | null;
+  teacher: string | null;
+  /** 0 is Sunday. */
+  weekday: number;
+  starts: string;
+  ends: string;
+  room: string | null;
+}
+export const WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
 const TRAINING_WORDS = {
   groups: 'الدورات',
   group: 'دورة',
@@ -139,6 +178,12 @@ const TRAINING_WORDS = {
   newStudent: 'متدرب جديد',
   payer: 'المسدد (العميل)',
   enroll: 'تسجيل متدرب',
+  classTeacher: 'مدرب الدورة (اختياري)',
+  periodTeacher: 'المدرب (اختياري)',
+  teachers: 'المدربون',
+  newTeacher: 'مدرب جديد',
+  teacherName: 'اسم المدرب',
+  staff: 'المواد والمدربون',
 };
 const SCHOOL_WORDS = {
   groups: 'الفصول',
@@ -152,6 +197,12 @@ const SCHOOL_WORDS = {
   newStudent: 'طالب جديد',
   payer: 'ولي الأمر (العميل)',
   enroll: 'تسجيل طالب',
+  classTeacher: 'معلم الفصل (اختياري)',
+  periodTeacher: 'المعلم (اختياري)',
+  teachers: 'المعلمون',
+  newTeacher: 'معلم جديد',
+  teacherName: 'اسم المعلم',
+  staff: 'المواد والمعلمون',
 };
 
 /** A school and a training center use different words for the same things. */

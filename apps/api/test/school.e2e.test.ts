@@ -238,6 +238,13 @@ describe('who may do what', () => {
     await get(teacher, `/v1/school/enrollments/${eid}`).expect(403);
     await get(teacher, '/v1/school/due').expect(403);
     await get(teacher, '/v1/school/options').expect(403);
+    // The teacher sees the classes their teacher record is given.
+    const { members } = (await get(x.c.s, '/v1/school/teachers').expect(200)).body;
+    const userId = members.find((m: { email: string }) => m.email === 'teacher@example.com').userId;
+    const teacherId = (
+      await send(x.c.s, 'post', '/v1/school/teachers', { name: 'معلم', userId }).expect(201)
+    ).body.id;
+    await send(x.c.s, 'patch', `/v1/school/groups/${x.group}`, { teacherId }).expect(200);
     const [g] = (await get(teacher, '/v1/school/groups').expect(200)).body;
     expect(g.fee).toBeNull();
     const [s] = (await get(teacher, '/v1/school/students').expect(200)).body;

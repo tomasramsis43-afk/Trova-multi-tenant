@@ -151,6 +151,7 @@ const TRAINING_NAMES: Names = {
   screens: {
     'school-groups': 'الدورات',
     'school-students': 'المتدربون',
+    'school-staff': 'المواد والمدربون',
     items: 'الأصناف والخدمات',
   },
 };
