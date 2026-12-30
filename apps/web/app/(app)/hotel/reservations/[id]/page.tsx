@@ -91,7 +91,12 @@ export default function StayPage() {
               {tr('تسجيل الوصول')}
             </button>
           ) : null}
-          {collect && s?.status === 'checked_in' ? (
+          {s?.groupId ? (
+            <Link href={`/hotel/groups/${s.groupId}`} className="t-btn t-btn-ghost">
+              {tr('المجموعة')}
+            </Link>
+          ) : null}
+          {collect && s?.status === 'checked_in' && !s.groupId ? (
             <button
               type="button"
               className="t-btn t-btn-primary"
@@ -139,6 +144,20 @@ export default function StayPage() {
             {s.notes ? <p className="t-muted">{s.notes}</p> : null}
             {manage && active ? (
               <div className="t-row">
+                {s.groupId ? (
+                  <button
+                    type="button"
+                    className="t-btn t-btn-ghost t-btn-sm"
+                    disabled={action.busy}
+                    onClick={() =>
+                      void action.save(() =>
+                        api(`${HOTEL}/reservations/${s.id}/leave-group`, { method: 'POST' }),
+                      )
+                    }
+                  >
+                    {tr('فصل من المجموعة')}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="t-btn t-btn-ghost t-btn-sm"

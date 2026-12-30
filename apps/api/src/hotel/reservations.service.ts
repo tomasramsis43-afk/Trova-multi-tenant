@@ -140,6 +140,7 @@ export class ReservationsService {
       roomId: r.roomId,
       room: room.number,
       customerId: r.customerId,
+      groupId: r.groupId,
       guest: customer.nameAr,
       phone: customer.phone,
       arrival: iso(r.arrival),
@@ -208,7 +209,13 @@ export class ReservationsService {
     if (!tax?.isActive) throw new BadRequestException({ code: 'TAX_CODE_NOT_FOUND' });
   }
 
-  async create(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: ReservationInput) {
+  async create(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    input: ReservationInput,
+    groupId?: string,
+  ) {
     // Two desks booking one room queue on the room, so both cannot pass the check.
     const room = await lockRoom(tx, scope, input.roomId);
     if (!room.isActive || room.state === 'out_of_order') {
@@ -257,6 +264,7 @@ export class ReservationsService {
         source: input.source ?? null,
         notes: input.notes ?? null,
         createdBy: ctx.userId,
+        ...(groupId ? { groupId } : {}),
       },
       select: { id: true },
     });

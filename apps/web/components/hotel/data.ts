@@ -98,6 +98,7 @@ export interface Stay extends ReservationRow {
   branchId: string;
   roomId: string;
   customerId: string;
+  groupId: string | null;
   nightRates: { day: string; rate: string }[] | null;
   phone: string | null;
   today: string;
@@ -136,6 +137,39 @@ export interface Statement {
   paid: string;
   balance: string;
   payments: { number: string; date: string; amount: string }[];
+}
+
+export interface GroupRow {
+  id: string;
+  name: string;
+  customer: string;
+  rooms: number;
+  inside: number;
+  open: boolean;
+  arrival: string | null;
+  departure: string | null;
+}
+export interface Group {
+  id: string;
+  name: string;
+  branchId: string;
+  customer: string;
+  phone: string | null;
+  rooms: {
+    id: string;
+    number: string;
+    room: string;
+    status: Status;
+    arrival: string;
+    departure: string;
+    total: string | null;
+  }[];
+  total: string;
+  leaveNowTotal: string | null;
+  deposits: string;
+  invoiceId: string | null;
+  waiting: boolean;
+  inside: number;
 }
 
 export const STATUS_TEXT: Record<Status, { text: string; tone: string }> = {

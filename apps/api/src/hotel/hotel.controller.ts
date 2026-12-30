@@ -27,6 +27,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { GroupsService } from './groups.service.js';
 import { StayMoneyService } from './money.service.js';
 import { HotelReportsService } from './reports.service.js';
 import { ReservationsService } from './reservations.service.js';
@@ -113,6 +114,27 @@ const ChargeBody = z.strictObject({
   unitPrice: positive,
 });
 // What happens to the deposit of a booking that is cancelled; nothing held needs no body.
+const GroupBody = z.strictObject({
+  name: text(120),
+  customerId: uuid,
+  roomIds: z
+    .array(uuid)
+    .min(2)
+    .max(50)
+    .refine((v) => new Set(v).size === v.length),
+  arrival: DateOnly,
+  departure: DateOnly,
+  taxCodeId: uuid,
+  source: text(60).nullable().optional(),
+  notes: text(500).nullable().optional(),
+});
+const GroupCheckoutBody = z.strictObject({
+  total: money,
+  amount: money,
+  accountId: uuid.optional(),
+  onAccount: z.boolean().optional(),
+  leaveNow: z.boolean().optional(),
+});
 const CloseBody = z.strictObject({ fee: money.optional(), accountId: uuid.optional() }).optional();
 const PaymentBody = z.strictObject({ requestId: uuid, accountId: uuid, amount: positive });
 const CheckoutBody = z.strictObject({
@@ -144,6 +166,7 @@ export class HotelController {
     private readonly reservations: ReservationsService,
     private readonly money: StayMoneyService,
     private readonly reports: HotelReportsService,
+    private readonly groups: GroupsService,
   ) {}
 
   @Get('options')
@@ -301,6 +324,59 @@ export class HotelController {
     await inTenant(this.prisma, req, (tx) =>
       this.rooms.setState(tx, ctxOf(req), scope, id, body.state),
     );
+    return { id };
+  }
+
+  @Get('groups')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  groupList(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.groups.list(tx, scope));
+  }
+
+  @Get('groups/:id')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  group(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.groups.get(tx, ctxOf(req), scope, id));
+  }
+
+  @Post('groups')
+  @HttpCode(201)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  createGroup(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(GroupBody)) body: z.infer<typeof GroupBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.groups.create(tx, ctxOf(req), scope, body));
+  }
+
+  @Post('groups/:id/check-out')
+  @HttpCode(200)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  checkOutGroup(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(GroupCheckoutBody)) body: z.infer<typeof GroupCheckoutBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.groups.checkout(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Post('reservations/:id/leave-group')
+  @HttpCode(200)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async leaveGroup(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.groups.leave(tx, ctxOf(req), scope, id));
     return { id };
   }
 

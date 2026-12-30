@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { BookDialog } from '../../../../components/hotel/book-dialog';
+import { GroupDialog } from '../../../../components/hotel/group-dialog';
 import {
   HOTEL,
   STATUS_TEXT,
   type Board,
+  type GroupRow,
   type Options,
   type ReservationRow,
   type Status,
@@ -26,17 +28,19 @@ export default function ReservationsPage() {
   const book = access.subscription.writable && can(access, 'hotel.reservations.manage');
   const [status, setStatus] = useState<Status | ''>('booked');
   const [booking, setBooking] = useState(false);
+  const [grouping, setGrouping] = useState(false);
   const data = useLoad(
     async () => {
-      const [rows, options, board, customers] = await Promise.all([
+      const [rows, options, board, customers, groups] = await Promise.all([
         api<ReservationRow[]>(`${HOTEL}/reservations${status ? `?status=${status}` : ''}`),
         api<Options>(`${HOTEL}/options`),
         can(access, 'hotel.rooms.view') ? api<Board>(`${HOTEL}/board`) : Promise.resolve(null),
         book && can(access, 'sales.customers.view')
           ? api<Customer[]>(`${CUSTOMERS}?limit=200`)
           : Promise.resolve([] as Customer[]),
+        api<GroupRow[]>(`${HOTEL}/groups`),
       ]);
-      return { rows, options, board, customers };
+      return { rows, options, board, customers, groups };
     },
     status,
     HOTEL_ERRORS,
@@ -50,6 +54,15 @@ export default function ReservationsPage() {
           <Link href="/hotel" className="t-btn t-btn-ghost">
             {tr('الغرف اليوم')}
           </Link>
+          {book ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setGrouping(true)}
+            >
+              {tr('حجز مجموعة')}
+            </button>
+          ) : null}
           {book ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setBooking(true)}>
               {tr('حجز جديد')}
@@ -109,6 +122,37 @@ export default function ReservationsPage() {
           </table>
         </div>
       )}
+      {data.data?.groups.length ? (
+        <section className="t-panel">
+          <div className="t-panel-h">
+            <h2>{tr('حجوزات المجموعات')}</h2>
+          </div>
+          <div className="t-panel-b">
+            <ul>
+              {data.data.groups.map((g) => (
+                <li key={g.id}>
+                  <Link href={`/hotel/groups/${g.id}`}>{g.name}</Link> · {g.customer} ·{' '}
+                  {tr('{n} غرف', { n: g.rooms })}
+                  {g.arrival ? ` · ${formatDate(g.arrival)} ← ${formatDate(g.departure!)}` : ''}
+                  {g.open ? '' : ` · ${tr('انتهى')}`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+      {grouping && data.data ? (
+        <GroupDialog
+          today={data.data.board?.today ?? new Date().toISOString().slice(0, 10)}
+          options={data.data.options}
+          customers={data.data.customers}
+          onClose={() => setGrouping(false)}
+          onSaved={() => {
+            setGrouping(false);
+            data.reload();
+          }}
+        />
+      ) : null}
       {booking && data.data ? (
         <BookDialog
           today={data.data.board?.today ?? new Date().toISOString().slice(0, 10)}

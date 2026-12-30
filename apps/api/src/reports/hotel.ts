@@ -369,6 +369,8 @@ const lost: ReportDef = {
 
 /** The invoices of stays and of cancellation fees, with the debit notes that added to them. */
 const STAY_INVOICES = Prisma.sql`(
+  -- Rooms of a group share one invoice: each invoice once.
+  SELECT DISTINCT ON (x.id) x.* FROM (
   SELECT i.id, i.tenant_id, i.date, i.branch_id, i.status, s.id AS reservation_id
     FROM htl_reservations s
     JOIN sales_invoices i ON i.tenant_id = s.tenant_id AND i.id = s.invoice_id
@@ -376,6 +378,7 @@ const STAY_INVOICES = Prisma.sql`(
   SELECT i.id, i.tenant_id, i.date, i.branch_id, i.status, s.id
     FROM htl_reservations s
     JOIN sales_invoices i ON i.tenant_id = s.tenant_id AND i.corrects_invoice_id = s.invoice_id
+  ) x ORDER BY x.id, x.reservation_id
 )`;
 
 const revenue: ReportDef = {

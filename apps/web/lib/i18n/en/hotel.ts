@@ -189,4 +189,22 @@ export const hotel: Dictionary = {
   'سعر ليلة نهاية الأسبوع (اختياري)': 'Weekend night price (optional)',
   'ليالي نهاية الأسبوع': 'Weekend nights',
   'تأكيد الحجز': 'Booking confirmation',
+  'الغرفة ضمن مجموعة: سجّل مغادرة المجموعة أو افصلها منها.':
+    'The room belongs to a group: check the group out or take the room out of it.',
+  'الحجز ليس ضمن مجموعة.': 'The booking is not in a group.',
+  'المجموعة غير موجودة.': 'Group not found.',
+  'بعض غرف المجموعة لم يصل نزلاؤها. سجّل وصولها أو ألغِها أو افصلها.':
+    'Some rooms of the group have not arrived. Check them in, cancel them or take them out.',
+  'حجز مجموعة': 'Group booking',
+  'حجوزات المجموعات': 'Group bookings',
+  '{n} غرف': '{n} rooms',
+  المجموعة: 'Group',
+  'فصل من المجموعة': 'Take out of group',
+  'اسم المجموعة (مثلًا: وفد الشركة)': 'Group name (e.g. company delegation)',
+  'من يدفع (شركة أو شخص)': 'Who pays (company or person)',
+  'الغرف (غرفتان على الأقل من فرع واحد)': 'Rooms (at least two, from one branch)',
+  'مغادرة المجموعة بفاتورة واحدة': 'Check out the group on one invoice',
+  'فاتورة المجموعة': 'Group invoice',
+  'سجّل وصول الغرف الباقية أو ألغِها أو افصلها قبل مغادرة المجموعة.':
+    'Check in, cancel or take out the remaining rooms before the group leaves.',
 };

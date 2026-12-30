@@ -445,3 +445,66 @@ describe('hotel price list', () => {
     expect(after.invoiceNumber).toBeTruthy();
   });
 });
+
+describe('a group booking', () => {
+  it('books several rooms together and bills them on one invoice', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '5', weekendDays: [] }).expect(200);
+    const [r1, r2, r3] = [await x.room('101'), await x.room('102'), await x.room('103')];
+    const group = (roomIds: string[]) =>
+      send(c.s, 'post', '/v1/hotel/groups', {
+        name: 'وفد',
+        customerId: x.guest,
+        roomIds,
+        arrival: day(0),
+        departure: day(2),
+        taxCodeId: x.tax,
+      });
+    await book(x, r3, 0, 2).then((r) => expect(r.status).toBe(201));
+    // One room taken books none of them.
+    await group([r1, r3]).expect(409);
+    const free = (
+      await get(c.s, `/v1/hotel/availability?arrival=${day(0)}&departure=${day(2)}`).expect(200)
+    ).body;
+    expect(free).toHaveLength(2);
+    const { id } = (await group([r1, r2]).expect(201)).body;
+    const view = async () => (await get(c.s, `/v1/hotel/groups/${id}`).expect(200)).body;
+    const made = await view();
+    expect(made).toMatchObject({ total: '839.96', waiting: true });
+    const [first, second] = made.rooms.map((r: { id: string }) => r.id) as string[];
+    await send(c.s, 'post', `/v1/hotel/reservations/${first}/payments`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '500',
+    }).expect(201);
+    await send(c.s, 'post', `/v1/hotel/reservations/${first}/check-in`, papers).expect(200);
+    // A room cannot leave alone, and the group waits for every room to arrive.
+    await send(c.s, 'post', `/v1/hotel/reservations/${first}/check-out`, {
+      departure: day(2),
+      total: '419.98',
+      amount: '0',
+      onAccount: true,
+    }).expect(409);
+    await send(c.s, 'post', `/v1/hotel/groups/${id}/check-out`, {
+      total: '839.96',
+      amount: '339.96',
+      accountId: x.cash,
+    }).expect(409);
+    await send(c.s, 'post', `/v1/hotel/reservations/${second}/check-in`, papers).expect(200);
+    const out = await send(c.s, 'post', `/v1/hotel/groups/${id}/check-out`, {
+      total: '839.96',
+      amount: '339.96',
+      accountId: x.cash,
+    }).expect(200);
+    const invoice = (await get(c.s, `/v1/sales/invoices/${out.body.invoiceId}`).expect(200)).body;
+    expect(invoice.total).toBe('839.96');
+    expect(await folio(c, second!)).toMatchObject({ status: 'checked_out', owed: '0' });
+    // The shared invoice counts once in the reports.
+    const revenue = (
+      await get(c.s, `/v1/reports/hotel-revenue?from=${day(0)}&to=${day(0)}`).expect(200)
+    ).body;
+    const total = revenue.rows.reduce((s: number, r: { total: string }) => s + Number(r.total), 0);
+    expect(total).toBeCloseTo(839.96, 2);
+  });
+});
