@@ -54,6 +54,19 @@ export function OperationPaper({ operation: o }: { operation: OperationFile }) {
             </div>
           ) : null,
         )}
+        {o.consent?.override ? (
+          <div>
+            <h2>بدء العملية العاجلة دون إقرار موقّع</h2>
+            <div>
+              أكّد الضرورة: <bdi>{o.consent.override.doctors.join(' و ')}</bdi>
+            </div>
+            <div style={{ whiteSpace: 'pre-wrap' }}>السبب: {o.consent.override.reason}</div>
+            <div>
+              <bdi>{o.consent.override.by}</bdi> ·{' '}
+              <bdi dir="ltr">{formatDateTime(o.consent.override.at)}</bdi>
+            </div>
+          </div>
+        ) : null}
         <h2>قائمة السلامة الجراحية</h2>
         <table className="a4-lines">
           <thead>

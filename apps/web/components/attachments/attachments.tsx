@@ -15,7 +15,8 @@ export type AttachmentKind =
   | 'clinic-orders'
   | 'clinic-approvals'
   | 'site-logs'
-  | 'bank-guarantees';
+  | 'bank-guarantees'
+  | 'clinic-consents';
 
 interface FileRow {
   id: string;

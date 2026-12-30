@@ -62,7 +62,7 @@ CREATE INDEX ON "project_guarantees" ("tenant_id", "project_id");
 ALTER TABLE "attachments" DROP CONSTRAINT "attachments_parent";
 ALTER TABLE "attachments" ADD CONSTRAINT "attachments_parent" CHECK ("parent_type" IN
     ('purchase_invoice', 'expense', 'journal', 'employee', 'maintenance_order', 'clinic_order',
-     'clinic_approval', 'site_log', 'bank_guarantee'));
+     'clinic_approval', 'clinic_consent', 'site_log', 'bank_guarantee'));
 
 DO $$
 DECLARE t text;

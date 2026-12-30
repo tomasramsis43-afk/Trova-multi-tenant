@@ -1,5 +1,5 @@
 import { ApiError } from '../../lib/api';
-import { tr } from '../../lib/i18n';
+import { isEn, tr } from '../../lib/i18n';
 import { CLINIC_ERRORS } from '../../lib/messages/clinic';
 import { errorText } from '../purchases/common';
 import { formatDate } from '../../lib/format';
@@ -69,6 +69,15 @@ export const CHECK_ITEM: Record<string, string> = {
   recovery_plan: 'مراجعة خطة الإفاقة والرعاية',
 };
 
+export const CONSENT_NEED: Record<'procedure' | 'anesthesia', string> = {
+  procedure: 'إقرار العملية',
+  anesthesia: 'إقرار التخدير',
+};
+
+/** The missing consents, named in one line. */
+export const consentList = (kinds: ('procedure' | 'anesthesia')[]) =>
+  kinds.map((k) => tr(CONSENT_NEED[k])).join(isEn() ? ', ' : '، '); // i18n-ignore: punctuation
+
 /** Kept left to right inside an Arabic sentence. */
 const isolate = (text: string) => `\u2068${text}\u2069`;
 
@@ -87,6 +96,10 @@ export function timeRange(start: number | null, duration: number | null): string
 /** A clash says who is taken, when and where; other errors as usual. */
 export function operationError(err: unknown): string {
   if (!(err instanceof ApiError)) return errorText(err, CLINIC_ERRORS);
+  if (err.code === 'CONSENT_REQUIRED') {
+    const missing = (err.details as { missing?: ('procedure' | 'anesthesia')[] }).missing ?? [];
+    return tr('يلزم قبل بدء العملية إقرار موقّع وسارٍ: {list}.', { list: consentList(missing) });
+  }
   const d = err.details as {
     who?: string;
     from?: number;

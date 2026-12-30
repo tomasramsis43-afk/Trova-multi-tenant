@@ -923,6 +923,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['غرف العمليات', 'جراحة', 'تخدير', 'operations', 'surgery'],
   },
   {
+    id: 'clinic-handover',
+    title: 'تسليم الوردية',
+    href: '/clinic/handover',
+    group: 'clinic',
+    anyOf: ['clinic.records.write', 'clinic.nursing.write'],
+    module: 'clinic',
+    wholeCompany: 'clinic.records.write',
+    keywords: ['ورديات', 'تسليم', 'تمريض', 'handover', 'shift'],
+  },
+  {
     id: 'assets',
     title: 'سجل الأصول الثابتة',
     href: '/assets',

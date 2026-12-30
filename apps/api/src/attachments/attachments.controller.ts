@@ -162,6 +162,47 @@ const PARENTS: Parent[] = [
     },
   },
   {
+    // The scanned signed form: part of the medical file, so it is added and never removed.
+    type: 'clinic_consent',
+    path: 'clinic-consents',
+    module: 'clinic',
+    view: 'clinic.records.view',
+    write: 'clinic.records.view',
+    check: async (tx, req, id, action) => {
+      if (action !== 'read') {
+        await tx.$executeRaw`SELECT 1 FROM clinic_consents WHERE id = ${id}::uuid FOR UPDATE`;
+      }
+      const consent = await tx.clinicConsent.findUnique({
+        where: { id },
+        select: { status: true },
+      });
+      if (!consent) throw missing();
+      if (action === 'read') {
+        await writeAudit(tx, {
+          tenantId: req.auth!.tenantId!,
+          actorId: req.auth!.userId,
+          action: 'clinic.consent.file',
+          entity: 'clinic_consent',
+          entityId: id,
+          after: {},
+        });
+        return;
+      }
+      const has = (key: string) => AuthzService.allows(req.grants!, key);
+      if (!has('clinic.records.write') && !has('clinic.nursing.write')) {
+        throw new ForbiddenException({
+          code: 'PERMISSION_DENIED',
+          permission: 'clinic.records.write',
+        });
+      }
+      if (action !== 'add') throw new ConflictException({ code: 'CONSENT_FILE_KEPT' });
+      // There is nothing signed to scan before the signature is recorded.
+      if (consent.status === 'prepared' || consent.status === 'cancelled') {
+        throw new ConflictException({ code: 'CONSENT_STATUS', status: consent.status });
+      }
+    },
+  },
+  {
     // Photos of a day on site.
     type: 'site_log',
     path: 'site-logs',

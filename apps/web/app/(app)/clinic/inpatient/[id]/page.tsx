@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { ApprovalPanel } from '../../../../../components/clinic/approvals';
+import { ConsentPanel } from '../../../../../components/clinic/consents';
+import { ReferralPanel } from '../../../../../components/clinic/referrals';
 import {
   CLN,
   useClinicAccess,
@@ -136,7 +138,12 @@ export default function StayPage() {
       ) : null}
 
       {a.status === 'cancelled' ? null : (
-        <ApprovalPanel source={{ admissionId: id }} onOpen={setReporting} />
+        <>
+          <ApprovalPanel source={{ admissionId: id }} onOpen={setReporting} />
+          <ConsentPanel source={{ admissionId: id }} onOpen={setReporting} />
+          {/* An accepted transfer changes the stay's doctor. */}
+          <ReferralPanel source={{ admissionId: id }} onOpen={setReporting} onChanged={changed} />
+        </>
       )}
       <div
         className="t-seg"

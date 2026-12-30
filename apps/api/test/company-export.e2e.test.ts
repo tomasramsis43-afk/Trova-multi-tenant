@@ -203,8 +203,10 @@ describe('company data export', () => {
     const open = rows.filter(
       (r) => !EXCLUDED_TABLES.includes(r.table) && !EXCLUDED_COLUMNS[r.table]?.includes(r.column),
     );
-    // The chain hash of an e-invoice is printed in its QR code, not a secret.
+    // The chain hash of an e-invoice is printed in its QR code, not a secret. A consent's
+    // signature is who signed and who witnessed: the hospital's own record, so it is exported.
     expect(open.map((r) => `${r.table}.${r.column}`)).toEqual([
+      'clinic_consents.signature',
       'einvoice_documents.hash',
       'einvoice_documents.previous_hash',
     ]);

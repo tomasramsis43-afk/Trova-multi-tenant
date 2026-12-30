@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { ConsentPanel } from '../../../../../components/clinic/consents';
+import { OverrideDialog } from '../../../../../components/clinic/consent-override';
 import { ChecklistStage } from '../../../../../components/clinic/operation-checklist';
 import {
   OperationPlanDialog,
@@ -10,6 +12,7 @@ import {
 } from '../../../../../components/clinic/operation-dialogs';
 import {
   ANESTHESIA,
+  consentList,
   OPERATION_STATUS,
   operationError,
   SIDE,
@@ -30,7 +33,7 @@ import {
 import { ReasonDialog } from '../../../../../components/clinic/stay-common';
 import { Pending, useLoad } from '../../../../../components/purchases/common';
 import { Alert } from '../../../../../components/ui';
-import { api } from '../../../../../lib/api';
+import { api, ApiError } from '../../../../../lib/api';
 import { formatDate, formatDateTime } from '../../../../../lib/format';
 import { tr } from '../../../../../lib/i18n';
 import { CLINIC_ERRORS } from '../../../../../lib/messages/clinic';
@@ -43,6 +46,10 @@ export default function OperationPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'plan' | 'team' | 'cancel' | null>(null);
+  /** The start or the end a missing consent stopped, for an urgent operation. */
+  const [override, setOverride] = useState<'start' | 'done' | null>(null);
+  /** A consent is open: nothing else on the page may hold a paper to print. */
+  const [consent, setConsent] = useState(false);
 
   async function send(path: string, body: object, method: 'POST' | 'PUT' = 'POST') {
     setBusy(true);
@@ -53,6 +60,15 @@ export default function OperationPage() {
     } catch (err) {
       setError(operationError(err));
       ok = false;
+      if (
+        err instanceof ApiError &&
+        err.code === 'CONSENT_REQUIRED' &&
+        (path === 'start' || path === 'done') &&
+        file.data?.urgent &&
+        may('records.write')
+      ) {
+        setOverride(path);
+      }
     }
     file.reload();
     setBusy(false);
@@ -188,6 +204,33 @@ export default function OperationPage() {
           </div>
         </section>
 
+        {o.consent && o.status !== 'cancelled' ? (
+          <>
+            {o.consent.override ? (
+              <Alert
+                tone="warn"
+                title={tr('بدأت دون إقرار لضرورة أكّدها {doctors}: {reason}', {
+                  doctors: o.consent.override.doctors.join(' · '),
+                  reason: o.consent.override.reason,
+                })}
+              />
+            ) : o.consent.required && o.consent.missing.length && scheduled ? (
+              <Alert
+                tone="warn"
+                title={tr('يلزم قبل بدء العملية إقرار موقّع وسارٍ: {list}.', {
+                  list: consentList(o.consent.missing),
+                })}
+              />
+            ) : null}
+          </>
+        ) : null}
+        <ConsentPanel
+          source={{ operationId: id }}
+          procedureName={o.name}
+          onOpen={setConsent}
+          onChanged={file.reload}
+        />
+
         {o.status === 'cancelled' ? null : (
           <section className="t-panel" aria-labelledby="h-checks">
             <div className="t-panel-h">
@@ -274,7 +317,18 @@ export default function OperationPage() {
         ) : null}
       </div>
 
-      {running || o.status === 'done' ? <OperationPaper operation={o} /> : null}
+      {!consent && (running || o.status === 'done') ? <OperationPaper operation={o} /> : null}
+      {override ? (
+        <OverrideDialog
+          busy={busy}
+          onClose={() => setOverride(null)}
+          onConfirm={(value) => {
+            const path = override;
+            setOverride(null);
+            void send(path, { override: value });
+          }}
+        />
+      ) : null}
       {dialog === 'plan' ? (
         <OperationPlanDialog
           operation={o}
