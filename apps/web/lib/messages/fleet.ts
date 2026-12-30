@@ -41,5 +41,9 @@ export const FLEET_ERRORS: Record<string, string> = {
   CREDIT_EXCEEDED: 'المبلغ أكبر من المتبقي من الدفعة.',
   VEHICLE_RENTED: 'السيارة مع مستأجر.',
   SALES_SETTINGS_MISSING: 'حدد أولًا حسابات المبيعات في إعدادات المبيعات.',
+  FINE_DATE_OUTSIDE: 'تاريخ المخالفة خارج مدة الإيجار.',
+  CAR_LEAVING: 'السيارة متفق على رجوعها لفرع آخر، فلا تقبل حجزًا جديدًا حتى ترجع.',
+  CAR_HAS_BOOKINGS: 'للسيارة حجوزات قادمة في فرعها، فأعدها إليه أو انقل الحجوزات أولًا.',
+  INVOICE_NOT_FOUND: 'الفاتورة غير موجودة.',
   CREDIT_LIMIT_EXCEEDED: 'الحد الائتماني للعميل لا يسمح بالفاتورة.',
 };

@@ -36,6 +36,12 @@ export interface RentalInput {
   taxCodeId: string;
   kmPerDay?: number | null;
   extraKmPrice?: string;
+  /** Left out: the car's own prices. */
+  weeklyRate?: string | null;
+  monthlyRate?: string | null;
+  lateHourRate?: string | null;
+  returnBranchId?: string | null;
+  dropoffFee?: string;
   notes?: string | null;
 }
 export interface HandOverInput {
@@ -44,9 +50,14 @@ export interface HandOverInput {
   licenseNumber: string;
   licenseExpiry: string;
   kmOut: number;
+  pickupTime?: string;
+  extraDriver?: { name: string; licenseNumber: string; licenseExpiry: string } | null;
 }
 export interface ReturnInput {
   returnDate: string;
+  returnTime?: string;
+  /** Left out: the branch agreed at booking, else the car's own. */
+  returnBranchId?: string;
   kmIn: number;
   /** The whole bill the desk was shown; refused if it changed since. */
   total: string;
@@ -59,16 +70,91 @@ export interface MoneyInput {
   requestId: string;
   accountId: string;
   amount: string;
+  /** A fine's invoice of this rental; left out, the rental's own. */
+  invoiceId?: string;
+}
+export interface FineInput {
+  requestId: string;
+  description: string;
+  amount: string;
+  fineDate: string;
+  taxCodeId?: string;
+  /** Set what is still held against it first. */
+  useDeposit?: boolean;
 }
 
+export interface RentPart {
+  unit: 'month' | 'week' | 'day';
+  qty: number;
+  price: string;
+}
 export interface RentalBill {
   days: number;
+  parts: RentPart[];
   rent: string;
+  lateHours: number;
+  lateAmount: string;
+  dropoffFee: string;
   extraKm: number;
   extraKmAmount: string;
   charges: string;
   total: string;
 }
+
+/** Half a day, a week or a month: hours past the agreed time are free for this long. */
+const GRACE_HOURS = 1;
+const MONTH = 30;
+
+/**
+ * Days billed and hours late. With a pick-up and a return time the clock runs in whole days of 24
+ * hours from the hand-over time on the first day; without them, the dates alone count.
+ */
+export function duration(
+  start: Date,
+  returned: Date,
+  pickupTime: string | null,
+  returnTime: string | null | undefined,
+): { days: number; lateHours: number } {
+  const whole = daysBetween(start, returned);
+  if (!pickupTime || !returnTime) return { days: Math.max(1, whole), lateHours: 0 };
+  const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  const total = whole * 24 * 60 + minutes(returnTime) - minutes(pickupTime);
+  const days = Math.max(1, Math.floor(total / (24 * 60)));
+  const over = (total - days * 24 * 60) / 60;
+  return { days, lateHours: over > GRACE_HOURS ? Math.ceil(over) : 0 };
+}
+
+/** The cheapest way the price list writes the days: months, then weeks, then days. */
+export function rentParts(
+  days: number,
+  daily: string,
+  weekly: string | null,
+  monthly: string | null,
+): RentPart[] {
+  const cost = (parts: RentPart[]) => add('0', ...parts.map((p) => mul(p.price, String(p.qty))));
+  const cheaper = (a: RentPart[], b: RentPart[]) => (compare(cost(b), cost(a)) <= 0 ? b : a);
+  const short = (n: number): RentPart[] => {
+    const parts: RentPart[] = [];
+    const weeks = weekly ? Math.floor(n / 7) : 0;
+    const rest = n - weeks * 7;
+    if (weeks) parts.push({ unit: 'week', qty: weeks, price: weekly! });
+    if (rest) parts.push({ unit: 'day', qty: rest, price: daily });
+    // Six days at the day price can come to more than the week.
+    if (weekly && rest) {
+      return cheaper(parts, [{ unit: 'week', qty: weeks + 1, price: weekly }]);
+    }
+    return parts;
+  };
+  if (!monthly) return short(days);
+  const months = Math.floor(days / MONTH);
+  const rest = days - months * MONTH;
+  const whole: RentPart[] = months ? [{ unit: 'month', qty: months, price: monthly }] : [];
+  if (!rest) return whole;
+  return cheaper([...whole, ...short(rest)], [{ unit: 'month', qty: months + 1, price: monthly }]);
+}
+
+const time = (d: Date, timeZone: string): string =>
+  new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' }).format(d);
 
 @Injectable()
 export class RentalsService {
@@ -171,6 +257,9 @@ export class RentalsService {
         plate: v.plate,
         name: v.name,
         dailyRate: v.dailyRate?.toFixed() ?? null,
+        weeklyRate: v.weeklyRate?.toFixed() ?? null,
+        monthlyRate: v.monthlyRate?.toFixed() ?? null,
+        lateHourRate: v.lateHourRate?.toFixed() ?? null,
       }));
   }
 
@@ -179,12 +268,35 @@ export class RentalsService {
     const vehicle = await this.lockVehicle(tx, scope, input.vehicleId);
     if (vehicle.status !== 'active') throw new ConflictException({ code: 'VEHICLE_OUT' });
     await this.expectParty(tx, input.customerId, input.taxCodeId);
-    await requireExact(tx, input.dailyRate);
+    const rates = {
+      weeklyRate:
+        input.weeklyRate === undefined ? (vehicle.weeklyRate?.toFixed() ?? null) : input.weeklyRate,
+      monthlyRate:
+        input.monthlyRate === undefined
+          ? (vehicle.monthlyRate?.toFixed() ?? null)
+          : input.monthlyRate,
+      lateHourRate:
+        input.lateHourRate === undefined
+          ? (vehicle.lateHourRate?.toFixed() ?? null)
+          : input.lateHourRate,
+    };
+    for (const v of [input.dailyRate, ...Object.values(rates), input.dropoffFee]) {
+      if (v) await requireExact(tx, v);
+    }
+    await this.expectReturnBranch(tx, input.returnBranchId);
     const start = toDate(input.startDate);
     const end = toDate(input.endDate);
     this.period(start, end);
     const today = await this.today(tx, ctx);
     if (start < today) throw new BadRequestException({ code: 'START_PAST' });
+    const leaving = await tx.flRental.count({
+      where: {
+        vehicleId: vehicle.id,
+        status: { in: ['booked', 'active'] },
+        AND: [{ returnBranchId: { not: null } }, { returnBranchId: { not: vehicle.branchId } }],
+      },
+    });
+    if (leaving) throw new ConflictException({ code: 'CAR_LEAVING' });
     if ((await this.taken(tx, [vehicle.id], start, end, today)).size) {
       throw new ConflictException({ code: 'VEHICLE_TAKEN' });
     }
@@ -220,6 +332,9 @@ export class RentalsService {
         taxCodeId: input.taxCodeId,
         kmPerDay: input.kmPerDay ?? null,
         extraKmPrice: input.extraKmPrice ?? '0',
+        ...rates,
+        returnBranchId: input.returnBranchId ?? null,
+        dropoffFee: input.dropoffFee ?? '0',
         notes: input.notes ?? null,
         createdBy: ctx.userId,
       },
@@ -305,6 +420,9 @@ export class RentalsService {
     if (toDate(input.licenseExpiry) < today) {
       throw new BadRequestException({ code: 'LICENSE_EXPIRED' });
     }
+    if (input.extraDriver && toDate(input.extraDriver.licenseExpiry) < today) {
+      throw new BadRequestException({ code: 'LICENSE_EXPIRED' });
+    }
     const vehicle = await this.lockVehicle(tx, scope, r.vehicleId);
     if (vehicle.status !== 'active') throw new ConflictException({ code: 'VEHICLE_OUT' });
     if (await tx.flTrip.count({ where: { vehicleId: vehicle.id, status: 'started' } })) {
@@ -323,6 +441,13 @@ export class RentalsService {
           licenseNumber: input.licenseNumber,
           licenseExpiry: toDate(input.licenseExpiry),
           kmOut: input.kmOut,
+          handedOn: today,
+          pickupTime: input.pickupTime ?? time(new Date(), await this.zone(tx, ctx)),
+          extraDriverName: input.extraDriver?.name ?? null,
+          extraDriverLicense: input.extraDriver?.licenseNumber ?? null,
+          extraDriverLicenseExpiry: input.extraDriver
+            ? toDate(input.extraDriver.licenseExpiry)
+            : null,
         },
         select: { id: true },
       });
@@ -360,9 +485,22 @@ export class RentalsService {
     ctx: Ctx,
     scope: BranchScope,
     id: string,
-    input: { description: string; amount: string },
+    input: { description: string; amount: string; requestId?: string },
   ) {
     const r = await this.lock(tx, scope, id);
+    if (input.requestId) {
+      const sent = await tx.flRentalCharge.findFirst({ where: { requestId: input.requestId } });
+      if (sent) {
+        if (
+          sent.rentalId !== id ||
+          sent.description !== input.description ||
+          compare(sent.amount.toFixed(), input.amount) !== 0
+        ) {
+          throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+        }
+        return { id: sent.id };
+      }
+    }
     if (r.status !== 'active') throw new ConflictException({ code: 'NOT_OUT' });
     await requireExact(tx, input.amount);
     const charge = await tx.flRentalCharge.create({
@@ -397,30 +535,75 @@ export class RentalsService {
       id: string;
       startDate: Date;
       dailyRate: { toFixed(): string };
+      weeklyRate: { toFixed(): string } | null;
+      monthlyRate: { toFixed(): string } | null;
+      lateHourRate: { toFixed(): string } | null;
+      pickupTime: string | null;
+      dropoffFee: { toFixed(): string };
       kmPerDay: number | null;
       extraKmPrice: { toFixed(): string };
       kmOut: number | null;
     },
     returned: Date,
     kmIn: number | null,
+    returnTime?: string | null,
+    otherBranch = false,
   ): Promise<RentalBill> {
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
     const round = (v: string) => roundToCurrency(v, baseCurrency);
-    const days = Math.max(1, daysBetween(r.startDate, returned));
-    const rent = round(mul(r.dailyRate.toFixed(), String(days)));
+    const clock = duration(r.startDate, returned, r.pickupTime, returnTime);
+    let { days, lateHours } = clock;
+    const daily = r.dailyRate.toFixed();
+    const partsOf = (n: number) =>
+      rentParts(n, daily, r.weeklyRate?.toFixed() ?? null, r.monthlyRate?.toFixed() ?? null);
+    const costOf = (list: RentPart[]) =>
+      add('0', ...list.map((p) => round(mul(p.price, String(p.qty)))));
+    let lateAmount = '0';
+    if (lateHours && r.lateHourRate) {
+      lateAmount = round(mul(r.lateHourRate.toFixed(), String(lateHours)));
+      // Never more than what one more day would have added.
+      const cap = sub(costOf(partsOf(days + 1)), costOf(partsOf(days)));
+      if (compare(lateAmount, cap) > 0) lateAmount = cap;
+    } else if (lateHours) {
+      days += 1;
+      lateHours = 0;
+    }
+    const parts = partsOf(days);
+    const rent = costOf(parts);
     const driven = kmIn !== null && r.kmOut !== null ? kmIn - r.kmOut : 0;
     const extraKm = r.kmPerDay ? Math.max(0, driven - r.kmPerDay * days) : 0;
     const extraKmAmount = round(mul(r.extraKmPrice.toFixed(), String(extraKm)));
     const rows = await tx.flRentalCharge.findMany({ where: { rentalId: r.id, voided: false } });
     const charges = add('0', ...rows.map((c) => round(c.amount.toFixed())));
+    // The fee agreed for another branch is owed only if the car really ends up in one.
+    const dropoffFee = otherBranch ? round(r.dropoffFee.toFixed()) : '0';
     return {
       days,
+      parts,
       rent,
+      lateHours,
+      lateAmount,
+      dropoffFee,
       extraKm,
       extraKmAmount,
       charges,
-      total: add(rent, extraKmAmount, charges),
+      total: add(rent, lateAmount, extraKmAmount, dropoffFee, charges),
     };
+  }
+
+  private async zone(tx: TenantTx, ctx: Ctx): Promise<string> {
+    const t = await tx.tenant.findUniqueOrThrow({
+      where: { id: ctx.tenantId },
+      select: { timezone: true },
+    });
+    return t.timezone;
+  }
+
+  private async expectReturnBranch(tx: TenantTx, branchId?: string | null): Promise<void> {
+    if (!branchId) return;
+    if (!(await tx.branch.count({ where: { id: branchId, isActive: true } }))) {
+      throw new BadRequestException({ code: 'BRANCH_NOT_FOUND' });
+    }
   }
 
   async quote(
@@ -428,12 +611,13 @@ export class RentalsService {
     ctx: Ctx,
     scope: BranchScope,
     id: string,
-    q: { returnDate: string; kmIn: number },
+    q: { returnDate: string; kmIn: number; returnTime?: string; returnBranchId?: string },
   ) {
     const r = await this.lock(tx, scope, id);
     if (r.status !== 'active') throw new ConflictException({ code: 'NOT_OUT' });
     const returned = await this.expectReturn(tx, ctx, r, q);
-    const bill = await this.bill(tx, r, returned, q.kmIn);
+    const backTo = q.returnBranchId ?? r.returnBranchId ?? r.branchId;
+    const bill = await this.bill(tx, r, returned, q.kmIn, q.returnTime, backTo !== r.branchId);
     const deposits = add('0', ...(await this.held(tx, id)).map((h) => h.left));
     return { ...bill, deposits };
   }
@@ -532,7 +716,15 @@ export class RentalsService {
     const r = await this.lock(tx, scope, id);
     if (r.status !== 'active') throw new ConflictException({ code: 'NOT_OUT' });
     const returned = await this.expectReturn(tx, ctx, r, input);
-    const bill = await this.bill(tx, r, returned, input.kmIn);
+    const agreed = input.returnBranchId ?? r.returnBranchId ?? r.branchId;
+    const bill = await this.bill(
+      tx,
+      r,
+      returned,
+      input.kmIn,
+      input.returnTime,
+      agreed !== r.branchId,
+    );
     if (compare(input.total, bill.total) !== 0) {
       throw new ConflictException({ code: 'RENTAL_CHANGED' });
     }
@@ -542,6 +734,15 @@ export class RentalsService {
     const held = (await this.held(tx, id)).filter((h) => h.customerId === r.customerId);
     const deposits = add('0', ...held.map((h) => h.left));
     const vehicle = await this.lockVehicle(tx, scope, r.vehicleId);
+    const backTo = input.returnBranchId ?? r.returnBranchId ?? vehicle.branchId;
+    if (backTo !== vehicle.branchId) {
+      await this.expectReturnBranch(tx, backTo);
+      // A booking made at the old branch could no longer be handed over there.
+      const waiting =
+        (await tx.flRental.count({ where: { vehicleId: vehicle.id, status: 'booked' } })) +
+        (await tx.flTrip.count({ where: { vehicleId: vehicle.id, status: 'planned' } }));
+      if (waiting) throw new ConflictException({ code: 'CAR_HAS_BOOKINGS' });
+    }
     const warehouse = await tx.warehouse.findFirst({
       where: { branchId: r.branchId, isActive: true },
       select: { id: true },
@@ -563,13 +764,22 @@ export class RentalsService {
       where: { rentalId: id, voided: false },
       orderBy: { createdAt: 'asc' },
     });
+    const UNIT = { month: 'شهر', week: 'أسبوع', day: 'يوم' } as const;
     const doc = await this.invoices.createDraft(tx, ctx, desk, {
       customerId: r.customerId,
       warehouseId: warehouse.id,
       date: today,
       memo: `تأجير ${r.number}، ${vehicle.plate}`,
       lines: [
-        line(`إيجار ${vehicle.plate} ${vehicle.name}`, String(bill.days), r.dailyRate.toFixed()),
+        ...bill.parts.map((p) =>
+          line(
+            `إيجار ${vehicle.plate} ${vehicle.name}${p.unit === 'day' ? '' : ` (${UNIT[p.unit]})`}`,
+            String(p.qty),
+            p.price,
+          ),
+        ),
+        ...(isZero(bill.lateAmount) ? [] : [line('ساعات تأخير', '1', bill.lateAmount)]),
+        ...(isZero(bill.dropoffFee) ? [] : [line('رسوم تسليم في فرع آخر', '1', bill.dropoffFee)]),
         ...(isZero(bill.extraKmAmount)
           ? []
           : [line('كيلومترات زيادة', String(bill.extraKm), r.extraKmPrice.toFixed())]),
@@ -621,13 +831,25 @@ export class RentalsService {
     }
     await tx.flRental.update({
       where: { id },
-      data: { status: 'returned', returnedOn: returned, kmIn: input.kmIn, invoiceId: doc.id },
+      data: {
+        status: 'returned',
+        returnedOn: returned,
+        returnTime: input.returnTime ?? null,
+        returnBranchId: backTo === r.branchId ? null : backTo,
+        rentLines: bill.parts.length,
+        kmIn: input.kmIn,
+        invoiceId: doc.id,
+      },
       select: { id: true },
     });
-    if (input.kmIn > vehicle.odometer) {
+    const moved = backTo !== vehicle.branchId;
+    if (moved || input.kmIn > vehicle.odometer) {
       await tx.flVehicle.update({
         where: { id: vehicle.id },
-        data: { odometer: input.kmIn },
+        data: {
+          ...(input.kmIn > vehicle.odometer ? { odometer: input.kmIn } : {}),
+          ...(moved ? { branchId: backTo } : {}),
+        },
         select: { id: true },
       });
     }
@@ -716,6 +938,13 @@ export class RentalsService {
   async collect(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: MoneyInput) {
     const r = await this.lock(tx, scope, id);
     if (r.status !== 'returned' || !r.invoiceId) throw new ConflictException({ code: 'NOT_BACK' });
+    const invoiceId = input.invoiceId ?? r.invoiceId;
+    if (
+      invoiceId !== r.invoiceId &&
+      !(await tx.flRentalFine.count({ where: { rentalId: id, invoiceId } }))
+    ) {
+      throw new NotFoundException({ code: 'INVOICE_NOT_FOUND' });
+    }
     const sent = await tx.salesReceipt.findFirst({
       where: { requestId: input.requestId },
       select: {
@@ -725,13 +954,13 @@ export class RentalsService {
       },
     });
     if (sent) {
-      const part = sent.allocations.find((a) => a.invoiceId === r.invoiceId);
+      const part = sent.allocations.find((a) => a.invoiceId === invoiceId);
       if (!part || compare(part.amount.toFixed(), input.amount) !== 0) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { receiptId: sent.id, number: sent.number };
     }
-    const owed = await this.owed(tx, r.invoiceId);
+    const owed = await this.owed(tx, invoiceId);
     if (compare(input.amount, '0') <= 0 || compare(input.amount, owed) > 0) {
       throw new ConflictException({ code: 'RENTAL_CHANGED' });
     }
@@ -742,10 +971,115 @@ export class RentalsService {
       accountId: input.accountId,
       date: await this.today(tx, ctx),
       amount: input.amount,
-      allocations: [{ invoiceId: r.invoiceId, amount: input.amount }],
+      allocations: [{ invoiceId, amount: input.amount }],
     });
     await audit(tx, ctx, 'rental.collect', 'fl_rental', id, { amount: input.amount });
     return { receiptId: receipt.id, number: receipt.number };
+  }
+
+  /**
+   * A traffic fine that arrives after the car is back: its own invoice to the renter, the money
+   * still held set against it first if asked, the rest left on the account.
+   */
+  async fine(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: FineInput) {
+    const r = await this.lock(tx, scope, id);
+    const sent = await tx.flRentalFine.findFirst({ where: { requestId: input.requestId } });
+    if (sent) {
+      if (sent.rentalId !== id || compare(sent.amount.toFixed(), input.amount) !== 0) {
+        throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
+      }
+      return { invoiceId: sent.invoiceId };
+    }
+    if (r.status !== 'returned' || !r.returnedOn) {
+      throw new ConflictException({ code: 'NOT_BACK' });
+    }
+    const fineDate = toDate(input.fineDate);
+    // Only while the car was with them.
+    if (fineDate < (r.handedOn ?? r.startDate) || fineDate > r.returnedOn) {
+      throw new BadRequestException({ code: 'FINE_DATE_OUTSIDE' });
+    }
+    await requireExact(tx, input.amount);
+    const taxCodeId = input.taxCodeId ?? r.taxCodeId;
+    await this.expectParty(tx, r.customerId, taxCodeId);
+    await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${r.customerId}::uuid FOR UPDATE`;
+    const vehicle = await tx.flVehicle.findUniqueOrThrow({ where: { id: r.vehicleId } });
+    const warehouse = await tx.warehouse.findFirst({
+      where: { branchId: r.branchId, isActive: true },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!warehouse) throw new ConflictException({ code: 'BRANCH_HAS_NO_WAREHOUSE' });
+    const desk = deskScope(r.branchId);
+    const doc = await this.invoices.createDraft(tx, ctx, desk, {
+      customerId: r.customerId,
+      warehouseId: warehouse.id,
+      date: await this.today(tx, ctx),
+      memo: `مخالفة على تأجير ${r.number}، ${vehicle.plate}`,
+      lines: [
+        {
+          itemId: await this.rentalItem(tx, ctx),
+          description: `${input.description} (${input.fineDate})`,
+          qty: '1',
+          unitPrice: input.amount,
+          priceIncludesTax: true as const,
+          taxCodeId,
+        },
+      ],
+    });
+    const { total } = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: doc.id },
+      select: { total: true },
+    });
+    const held = input.useDeposit
+      ? (await this.held(tx, id)).filter((h) => h.customerId === r.customerId)
+      : [];
+    const deposits = add('0', ...held.map((h) => h.left));
+    let remaining = compare(deposits, total.toFixed()) > 0 ? total.toFixed() : deposits;
+    // Deposits are already in the balance, so they count as paid only when they cover the fine.
+    const covered = compare(deposits, total.toFixed()) >= 0 ? total.toFixed() : '0';
+    const posted = await this.invoices.postOrSubmit(tx, ctx, desk, doc.id, covered);
+    if (posted.status !== 'posted') throw new ConflictException({ code: 'INVOICE_NEEDS_APPROVAL' });
+    for (const h of held) {
+      const part = compare(h.left, remaining) > 0 ? remaining : h.left;
+      if (compare(part, '0') <= 0) continue;
+      await this.receipts.allocate(tx, ctx, desk, h.receiptId, [
+        { invoiceId: doc.id, amount: part },
+      ]);
+      remaining = sub(remaining, part);
+    }
+    await tx.flRentalFine.create({
+      data: {
+        tenantId: ctx.tenantId,
+        rentalId: id,
+        requestId: input.requestId,
+        description: input.description,
+        amount: input.amount,
+        fineDate,
+        invoiceId: doc.id,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'rental.fine', 'fl_rental', id, {
+      invoiceId: doc.id,
+      amount: input.amount,
+    });
+    return { invoiceId: doc.id };
+  }
+
+  async terms(tx: TenantTx): Promise<{ rentalTerms: string | null }> {
+    const s = await tx.flSettings.findFirst({ select: { rentalTerms: true } });
+    return { rentalTerms: s?.rentalTerms ?? null };
+  }
+
+  async saveTerms(tx: TenantTx, ctx: Ctx, rentalTerms: string | null): Promise<void> {
+    await tx.flSettings.upsert({
+      where: { tenantId: ctx.tenantId },
+      create: { tenantId: ctx.tenantId, rentalTerms },
+      update: { rentalTerms },
+      select: { tenantId: true },
+    });
+    await audit(tx, ctx, 'rental.terms', 'fl_settings', ctx.tenantId);
   }
 
   async list(tx: TenantTx, scope: BranchScope, q: { open?: boolean }) {
@@ -789,6 +1123,26 @@ export class RentalsService {
     if (!r) throw new NotFoundException({ code: 'RENTAL_NOT_FOUND' });
     requireBranch(scope, r.branchId, 'RENTAL_NOT_FOUND');
     const fullIds = idScope.kind === 'company' || idScope.ids.has(r.branchId);
+    const fineRows = await tx.flRentalFine.findMany({
+      where: { rentalId: id },
+      orderBy: { createdAt: 'asc' },
+    });
+    const fines = [];
+    for (const f of fineRows) {
+      const doc = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: f.invoiceId },
+        select: { number: true },
+      });
+      fines.push({
+        id: f.id,
+        description: f.description,
+        amount: f.amount.toFixed(),
+        date: iso(f.fineDate),
+        invoiceId: f.invoiceId,
+        invoiceNumber: doc.number,
+        owed: await this.owed(tx, f.invoiceId),
+      });
+    }
     const [vehicle, customer, charges, payments, invoice] = await Promise.all([
       tx.flVehicle.findUniqueOrThrow({ where: { id: r.vehicleId } }),
       tx.customer.findUniqueOrThrow({
@@ -823,6 +1177,20 @@ export class RentalsService {
       dailyRate: r.dailyRate.toFixed(),
       kmPerDay: r.kmPerDay,
       extraKmPrice: r.extraKmPrice.toFixed(),
+      weeklyRate: r.weeklyRate?.toFixed() ?? null,
+      monthlyRate: r.monthlyRate?.toFixed() ?? null,
+      lateHourRate: r.lateHourRate?.toFixed() ?? null,
+      pickupTime: r.pickupTime,
+      returnTime: r.returnTime,
+      extraDriverName: r.extraDriverName,
+      extraDriverLicense:
+        r.extraDriverLicense && !fullIds
+          ? `••••${r.extraDriverLicense.slice(-4)}`
+          : r.extraDriverLicense,
+      extraDriverLicenseExpiry: isoOrNull(r.extraDriverLicenseExpiry),
+      returnBranchId: r.returnBranchId,
+      dropoffFee: r.dropoffFee.toFixed(),
+      fines,
       renterName: r.renterName,
       // Whoever only reads sees the end of the number.
       renterIdNumber:

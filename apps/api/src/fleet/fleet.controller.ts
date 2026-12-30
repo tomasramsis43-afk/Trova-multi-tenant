@@ -17,7 +17,13 @@ import { DateOnly } from '../accounting/dates.js';
 import { ExpenseBody } from '../accounting/expense-voucher.js';
 import { SessionGuard } from '../auth/session.guard.js';
 import { AuthzService } from '../authz/authz.service.js';
-import { BranchScoped, branchScope, COMPANY_SCOPE, scopeFor } from '../authz/branch-scope.js';
+import {
+  BranchScoped,
+  BranchShared,
+  branchScope,
+  COMPANY_SCOPE,
+  scopeFor,
+} from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireAnyPermission,
@@ -48,6 +54,18 @@ const Vehicle = {
   insuranceExpiry: day,
   inspectionExpiry: day,
   dailyRate: money
+    .refine((v) => Number(v) > 0)
+    .nullable()
+    .optional(),
+  weeklyRate: money
+    .refine((v) => Number(v) > 0)
+    .nullable()
+    .optional(),
+  monthlyRate: money
+    .refine((v) => Number(v) > 0)
+    .nullable()
+    .optional(),
+  lateHourRate: money
     .refine((v) => Number(v) > 0)
     .nullable()
     .optional(),
@@ -105,6 +123,7 @@ const ExpenseBodyFleet = ExpenseBody.omit({ branchId: true, payee: true, project
   odometer: km.optional(),
 });
 const positive = money.refine((v) => Number(v) > 0);
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const Rental = {
   startDate: DateOnly,
   endDate: DateOnly,
@@ -118,6 +137,20 @@ const RentalBody = z.strictObject({
   taxCodeId: uuid,
   kmPerDay: z.number().int().min(1).max(100_000).nullable().optional(),
   extraKmPrice: money.optional(),
+  weeklyRate: money
+    .refine((v) => Number(v) > 0)
+    .nullable()
+    .optional(),
+  monthlyRate: money
+    .refine((v) => Number(v) > 0)
+    .nullable()
+    .optional(),
+  lateHourRate: money
+    .refine((v) => Number(v) > 0)
+    .nullable()
+    .optional(),
+  returnBranchId: uuid.nullable().optional(),
+  dropoffFee: money.optional(),
 });
 const RentalPatch = z.strictObject({ ...Rental, kmOut: km }).partial();
 const RentalQuery = z.strictObject({
@@ -137,21 +170,44 @@ const HandOverBody = z.strictObject({
   licenseNumber: text(40),
   licenseExpiry: DateOnly,
   kmOut: km,
+  pickupTime: clock.optional(),
+  extraDriver: z
+    .strictObject({ name: text(160), licenseNumber: text(40), licenseExpiry: DateOnly })
+    .nullable()
+    .optional(),
 });
 const QuoteQuery = z.strictObject({
   returnDate: DateOnly,
   kmIn: z.coerce.number().int().min(0).max(100_000_000),
+  returnTime: clock.optional(),
+  returnBranchId: uuid.optional(),
 });
 const ReturnBody = z.strictObject({
   returnDate: DateOnly,
+  returnTime: clock.optional(),
+  returnBranchId: uuid.optional(),
   kmIn: km,
   total: money,
   accountId: uuid.optional(),
   amount: money,
   onAccount: z.boolean().optional(),
 });
-const ChargeBody = z.strictObject({ description: text(200), amount: positive });
+const ChargeBody = z.strictObject({
+  description: text(200),
+  amount: positive,
+  requestId: uuid.optional(),
+});
+const FineBody = z.strictObject({
+  requestId: uuid,
+  description: text(200),
+  amount: positive,
+  fineDate: DateOnly,
+  taxCodeId: uuid.optional(),
+  useDeposit: z.boolean().optional(),
+});
+const TermsBody = z.strictObject({ rentalTerms: text(6000).nullable() });
 const MoneyBody = z.strictObject({ requestId: uuid, accountId: uuid, amount: positive });
+const CollectBody = MoneyBody.extend({ invoiceId: uuid.optional() });
 const ReportQuery = z.strictObject({ from: DateOnly, to: DateOnly });
 
 @Controller('fleet')
@@ -568,12 +624,46 @@ export class FleetController {
   collect(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodPipe(MoneyBody)) body: z.infer<typeof MoneyBody>,
+    @Body(new ZodPipe(CollectBody)) body: z.infer<typeof CollectBody>,
   ) {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) =>
       this.rentals.collect(tx, ctxOf(req), scope, id, body),
     );
+  }
+
+  @Post('rentals/:id/fines')
+  @HttpCode(201)
+  @RequirePermission('fleet.collect')
+  @BranchScoped()
+  fine(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(FineBody)) body: z.infer<typeof FineBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.rentals.fine(tx, ctxOf(req), scope, id, body));
+  }
+
+  /** The company's own clauses, printed on every contract. */
+  @Get('rental-terms')
+  @RequirePermission('fleet.rentals.view')
+  @BranchShared()
+  terms(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.rentals.terms(tx));
+  }
+
+  @Post('rental-terms')
+  @HttpCode(200)
+  @RequirePermission('fleet.rentals.manage')
+  async saveTerms(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(TermsBody)) body: z.infer<typeof TermsBody>,
+  ) {
+    await inTenant(this.prisma, req, (tx) =>
+      this.rentals.saveTerms(tx, ctxOf(req), body.rentalTerms),
+    );
+    return body;
   }
 
   @Get('report')

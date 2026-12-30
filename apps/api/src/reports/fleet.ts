@@ -268,6 +268,12 @@ const RENTAL_BILLS = Prisma.sql`(
   SELECT r.id, r.vehicle_id, i.id
     FROM fl_rentals r
     JOIN sales_invoices i ON i.tenant_id = r.tenant_id AND i.corrects_invoice_id = r.invoice_id
+  UNION ALL
+  SELECT r.id, r.vehicle_id, i.id
+    FROM fl_rentals r
+    JOIN fl_rental_fines f ON f.tenant_id = r.tenant_id AND f.rental_id = r.id
+    JOIN sales_invoices i ON i.tenant_id = f.tenant_id
+     AND (i.id = f.invoice_id OR i.corrects_invoice_id = f.invoice_id)
 )`;
 
 /**
@@ -395,7 +401,7 @@ const extras: ReportDef = {
     const rows = await q.tx.$queryRaw<Row[]>`
       WITH docs AS (
         SELECT i.tenant_id, i.id, i.date, i.branch_id, i.status,
-               CASE WHEN i.id = r.invoice_id THEN 1 ELSE 0 END AS rent_lines
+               CASE WHEN i.id = r.invoice_id THEN r.rent_lines ELSE 0 END AS rent_lines
           FROM ${RENTAL_BILLS} b
           JOIN fl_rentals r ON r.id = b.rental_id
           JOIN sales_invoices i ON i.tenant_id = r.tenant_id AND i.id = b.invoice_id

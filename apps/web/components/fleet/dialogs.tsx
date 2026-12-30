@@ -83,6 +83,10 @@ export function VehicleDialog({
   const [year, setYear] = useState(vehicle?.year ? String(vehicle.year) : '');
   const [odometer, setOdometer] = useState(vehicle ? String(vehicle.odometer) : '');
   const [rate, setRate] = useState(vehicle?.dailyRate ?? '');
+  const [weekly, setWeekly] = useState(vehicle?.weeklyRate ?? '');
+  const [monthly, setMonthly] = useState(vehicle?.monthlyRate ?? '');
+  const [late, setLate] = useState(vehicle?.lateHourRate ?? '');
+  const tiers = [latin(weekly), latin(monthly), latin(late)];
   const [registration, setRegistration] = useState(vehicle?.registrationExpiry ?? '');
   const [insurance, setInsurance] = useState(vehicle?.insuranceExpiry ?? '');
   const [inspection, setInspection] = useState(vehicle?.inspectionExpiry ?? '');
@@ -97,13 +101,21 @@ export function VehicleDialog({
     branchId !== '' &&
     (km === '' || isKm(km)) &&
     (daily === '' || (isMoney(daily) && Number(daily) > 0)) &&
+    tiers.every((v) => v === '' || (isMoney(v) && Number(v) > 0)) &&
     (y === '' || /^\d{4}$/.test(y));
   const body = {
     plate: plate.trim(),
     name: name.trim(),
     year: y ? Number(y) : null,
     ...(km ? { odometer: Number(km) } : {}),
-    ...(rental ? { dailyRate: daily || null } : {}),
+    ...(rental
+      ? {
+          dailyRate: daily || null,
+          weeklyRate: tiers[0] || null,
+          monthlyRate: tiers[1] || null,
+          lateHourRate: tiers[2] || null,
+        }
+      : {}),
     registrationExpiry: registration || null,
     insuranceExpiry: insurance || null,
     inspectionExpiry: inspection || null,
@@ -152,12 +164,32 @@ export function VehicleDialog({
           onChange={(e) => setOdometer(e.target.value)}
         />
         {rental ? (
-          <Field
-            label={tr('سعر اليوم شامل الضريبة')}
-            inputMode="decimal"
-            value={rate}
-            onChange={(e) => setRate(e.target.value)}
-          />
+          <>
+            <Field
+              label={tr('سعر اليوم شامل الضريبة')}
+              inputMode="decimal"
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+            />
+            <Field
+              label={tr('سعر الأسبوع (اختياري)')}
+              inputMode="decimal"
+              value={weekly}
+              onChange={(e) => setWeekly(e.target.value)}
+            />
+            <Field
+              label={tr('سعر الشهر (30 يومًا، اختياري)')}
+              inputMode="decimal"
+              value={monthly}
+              onChange={(e) => setMonthly(e.target.value)}
+            />
+            <Field
+              label={tr('سعر ساعة التأخير (اختياري)')}
+              inputMode="decimal"
+              value={late}
+              onChange={(e) => setLate(e.target.value)}
+            />
+          </>
         ) : null}
         <Field
           label={tr('انتهاء الاستمارة')}

@@ -6288,6 +6288,7 @@ model FlSettings {
   tenantId   String  @id @map("tenant_id") @db.Uuid
   tripItemId   String? @map("trip_item_id") @db.Uuid
   rentalItemId String? @map("rental_item_id") @db.Uuid
+  rentalTerms  String? @map("rental_terms")
 
   @@map("fl_settings")
 }
@@ -6306,6 +6307,9 @@ model FlVehicle {
   inspectionExpiry   DateTime? @map("inspection_expiry") @db.Date
   /// Rental price per day, tax included.
   dailyRate          Decimal?  @map("daily_rate") @db.Decimal(20, 6)
+  weeklyRate         Decimal?  @map("weekly_rate") @db.Decimal(20, 6)
+  monthlyRate        Decimal?  @map("monthly_rate") @db.Decimal(20, 6)
+  lateHourRate       Decimal?  @map("late_hour_rate") @db.Decimal(20, 6)
   notes              String?
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -6390,6 +6394,18 @@ model FlRental {
   startDate      DateTime  @map("start_date") @db.Date
   endDate        DateTime  @map("end_date") @db.Date
   dailyRate      Decimal   @map("daily_rate") @db.Decimal(20, 6)
+  weeklyRate     Decimal?  @map("weekly_rate") @db.Decimal(20, 6)
+  monthlyRate    Decimal?  @map("monthly_rate") @db.Decimal(20, 6)
+  lateHourRate   Decimal?  @map("late_hour_rate") @db.Decimal(20, 6)
+  handedOn       DateTime? @map("handed_on") @db.Date
+  pickupTime     String?   @map("pickup_time")
+  returnTime     String?   @map("return_time")
+  extraDriverName String?  @map("extra_driver_name")
+  extraDriverLicense String? @map("extra_driver_license")
+  extraDriverLicenseExpiry DateTime? @map("extra_driver_license_expiry") @db.Date
+  returnBranchId String?   @map("return_branch_id") @db.Uuid
+  dropoffFee     Decimal   @default(0) @map("dropoff_fee") @db.Decimal(20, 6)
+  rentLines      Int       @default(1) @map("rent_lines")
   taxCodeId      String    @map("tax_code_id") @db.Uuid
   kmPerDay       Int?      @map("km_per_day")
   extraKmPrice   Decimal   @default(0) @map("extra_km_price") @db.Decimal(20, 6)
@@ -6413,18 +6429,37 @@ model FlRental {
   @@map("fl_rentals")
 }
 
+model FlRentalFine {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  rentalId    String   @map("rental_id") @db.Uuid
+  requestId   String   @map("request_id") @db.Uuid
+  description String
+  amount      Decimal  @db.Decimal(20, 6)
+  fineDate    DateTime @map("fine_date") @db.Date
+  invoiceId   String   @map("invoice_id") @db.Uuid
+  createdBy   String   @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, requestId], map: "fl_rental_fines_request_key")
+  @@index([tenantId, rentalId], map: "fl_rental_fines_rental_idx")
+  @@map("fl_rental_fines")
+}
+
 model FlRentalCharge {
   id          String   @id @default(uuid(7)) @db.Uuid
   tenantId    String   @map("tenant_id") @db.Uuid
   rentalId    String   @map("rental_id") @db.Uuid
   description String
   amount      Decimal  @db.Decimal(20, 6)
+  requestId   String?  @map("request_id") @db.Uuid
   voided      Boolean  @default(false)
   createdBy   String   @map("created_by") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([tenantId, rentalId])
   @@map("fl_rental_charges")
+  @@unique([tenantId, requestId], map: "fl_rental_charges_request_key")
 }
 
 model FlPayment {

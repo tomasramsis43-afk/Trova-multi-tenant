@@ -155,26 +155,84 @@ export class FleetExpensesService {
     const start = toDate(from);
     const end = toDate(to);
     if (start > end) throw new BadRequestException({ code: 'DATES_INVALID' });
+    // A car that moved branch keeps its history where it happened, so a car also belongs to the
+    // report of a branch that has its trips or rentals.
+    const moved =
+      scope.kind === 'company'
+        ? []
+        : [
+            ...(await tx.flRental.findMany({
+              where: branchWhere(scope),
+              select: { vehicleId: true },
+              distinct: ['vehicleId'],
+            })),
+            ...(await tx.flTrip.findMany({
+              where: branchWhere(scope),
+              select: { vehicleId: true },
+              distinct: ['vehicleId'],
+            })),
+          ].map((x) => x.vehicleId);
     const vehicles = await tx.flVehicle.findMany({
-      where: branchWhere(scope),
+      where: scope.kind === 'company' ? {} : { OR: [branchWhere(scope), { id: { in: moved } }] },
       orderBy: { plate: 'asc' },
       select: { id: true, plate: true, name: true },
     });
     const ids = vehicles.map((v) => v.id);
     const trips = await tx.flTrip.findMany({
-      where: { vehicleId: { in: ids }, status: 'delivered', tripDate: { gte: start, lte: end } },
+      where: {
+        ...branchWhere(scope),
+        vehicleId: { in: ids },
+        status: 'delivered',
+        tripDate: { gte: start, lte: end },
+      },
       select: { id: true, vehicleId: true, invoiceId: true, invoiceLineNo: true },
     });
     const earned = await billedAmounts(tx, trips);
     // A returned car earns its invoice before tax, less what credit notes took back.
     const rentals = await tx.flRental.findMany({
-      where: { vehicleId: { in: ids }, status: 'returned', returnedOn: { gte: start, lte: end } },
-      select: { vehicleId: true, invoiceId: true },
+      where: {
+        ...branchWhere(scope),
+        vehicleId: { in: ids },
+        status: 'returned',
+        returnedOn: { gte: start, lte: end },
+      },
+      select: { id: true, vehicleId: true, invoiceId: true },
     });
-    const rented = await invoiceNets(
-      tx,
-      rentals.flatMap((r) => r.invoiceId ?? []),
+    // A fine counts in the period its invoice is dated, not when the car came back.
+    const fineRows = await tx.flRentalFine.findMany({
+      where: {
+        rentalId: {
+          in: (
+            await tx.flRental.findMany({
+              where: { ...branchWhere(scope), vehicleId: { in: ids } },
+              select: { id: true },
+            })
+          ).map((r) => r.id),
+        },
+      },
+      select: { rentalId: true, invoiceId: true },
+    });
+    const inPeriod = new Set(
+      (
+        await tx.salesInvoice.findMany({
+          where: { id: { in: fineRows.map((f) => f.invoiceId) }, date: { gte: start, lte: end } },
+          select: { id: true },
+        })
+      ).map((i) => i.id),
     );
+    const fines = fineRows.filter((f) => inPeriod.has(f.invoiceId));
+    const finedCar = new Map(
+      (
+        await tx.flRental.findMany({
+          where: { id: { in: fines.map((f) => f.rentalId) } },
+          select: { id: true, vehicleId: true },
+        })
+      ).map((r) => [r.id, r.vehicleId]),
+    );
+    const rented = await invoiceNets(tx, [
+      ...rentals.flatMap((r) => r.invoiceId ?? []),
+      ...fines.map((f) => f.invoiceId),
+    ]);
     const expenses = await tx.flExpense.findMany({
       where: { vehicleId: { in: ids } },
       select: { vehicleId: true, entryId: true },
@@ -184,6 +242,7 @@ export class FleetExpensesService {
         id: { in: expenses.map((e) => e.entryId) },
         status: 'posted',
         date: { gte: start, lte: end },
+        ...branchWhere(scope),
       },
       select: { id: true },
     });
@@ -199,6 +258,9 @@ export class FleetExpensesService {
         '0',
         ...billed.map((t) => earned.get(t.id)!),
         ...hired.map((r) => rented.get(r.invoiceId!) ?? '0'),
+        ...fines
+          .filter((f) => finedCar.get(f.rentalId) === v.id)
+          .map((f) => rented.get(f.invoiceId) ?? '0'),
       );
       const cost = add(
         '0',

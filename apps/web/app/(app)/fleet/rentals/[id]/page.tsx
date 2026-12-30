@@ -13,6 +13,7 @@ import { useSave } from '../../../../../components/fleet/dialogs';
 import {
   ChargeDialog,
   ExtendDialog,
+  FineDialog,
   HandOverDialog,
   MoneyDialog,
   ReturnDialog,
@@ -27,7 +28,10 @@ import { can } from '../../../../../lib/nav';
 import { useSession } from '../../../../../lib/session';
 
 type Open =
-  | { kind: 'handover' | 'charge' | 'extend' | 'return' | 'cancel' | 'deposit' | 'collect' }
+  | {
+      kind: 'handover' | 'charge' | 'extend' | 'return' | 'cancel' | 'deposit' | 'collect' | 'fine';
+    }
+  | { kind: 'collect-fine'; invoiceId: string; owed: string }
   | { kind: 'refund'; receiptId: string; left: string };
 
 export default function RentalPage() {
@@ -62,6 +66,11 @@ export default function RentalPage() {
       <div className="t-ph">
         <h1>{r ? `${r.plate} · ${r.customer}` : tr('التأجير')}</h1>
         <div className="t-row t-push">
+          {manage ? (
+            <Link href={`/fleet/rentals/${id}/contract`} className="t-btn t-btn-secondary">
+              {tr('عقد التأجير')}
+            </Link>
+          ) : null}
           <Link href="/fleet/rentals" className="t-btn t-btn-ghost">
             {tr('التأجير')}
           </Link>
@@ -85,6 +94,16 @@ export default function RentalPage() {
               {tr('سعر اليوم')}: {money(r.dailyRate, currency)}
             </span>
           </p>
+          {r.weeklyRate || r.monthlyRate || r.lateHourRate || Number(r.dropoffFee) ? (
+            <p className="t-muted">
+              {r.weeklyRate ? `${tr('سعر الأسبوع')}: ${money(r.weeklyRate, currency)} ` : ''}
+              {r.monthlyRate ? `${tr('سعر الشهر')}: ${money(r.monthlyRate, currency)} ` : ''}
+              {r.lateHourRate ? `${tr('ساعة التأخير')}: ${money(r.lateHourRate, currency)} ` : ''}
+              {Number(r.dropoffFee)
+                ? `${tr('رسوم التسليم في فرع آخر')}: ${money(r.dropoffFee, currency)}`
+                : ''}
+            </p>
+          ) : null}
           {r.phone ? (
             <p>
               <a href={`tel:${r.phone}`} dir="ltr">
@@ -108,9 +127,15 @@ export default function RentalPage() {
                 {r.licenseNumber}
               </p>
               <p>
+                {r.pickupTime ? `${tr('وقت التسليم')}: ${r.pickupTime} · ` : ''}
                 {tr('العداد عند التسليم')}: {r.kmOut}
                 {r.kmIn !== null ? ` · ${tr('عند الرجوع')}: ${r.kmIn}` : ''}
               </p>
+              {r.extraDriverName ? (
+                <p>
+                  {tr('سائق إضافي')}: {r.extraDriverName} · {tr('الرخصة')} {r.extraDriverLicense}
+                </p>
+              ) : null}
             </section>
           ) : null}
           <div className="t-row">
@@ -168,7 +193,54 @@ export default function RentalPage() {
                 {tr('تحصيل ضمان أو دفعة')}
               </button>
             ) : null}
+            {collect && r.status === 'returned' ? (
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setOpen({ kind: 'fine' })}
+              >
+                {tr('مخالفة بعد الرجوع')}
+              </button>
+            ) : null}
           </div>
+          {r.fines.length ? (
+            <section className="t-panel t-panel-b">
+              <h2>{tr('المخالفات')}</h2>
+              <ul>
+                {r.fines.map((f) => (
+                  <li key={f.id} className="t-row">
+                    <span>
+                      {f.description} · {formatDate(f.date)}
+                    </span>
+                    <b>{money(f.amount, currency)}</b>
+                    <Link href={`/sales/invoices/${f.invoiceId}`}>{f.invoiceNumber}</Link>
+                    {Number(f.owed) > 0 ? (
+                      <>
+                        <span className="t-muted">
+                          {tr('متبقي {amount}', { amount: money(f.owed, currency) })}
+                        </span>
+                        {collect ? (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-primary t-btn-sm t-push"
+                            onClick={() =>
+                              setOpen({
+                                kind: 'collect-fine',
+                                invoiceId: f.invoiceId,
+                                owed: f.owed,
+                              })
+                            }
+                          >
+                            {tr('تحصيل')}
+                          </button>
+                        ) : null}
+                      </>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {r.charges.length ? (
             <section className="t-panel t-panel-b">
               <h2>{tr('إضافات')}</h2>
@@ -297,6 +369,26 @@ export default function RentalPage() {
           branchId={r.branchId}
           initial={r.owed}
           path={`rentals/${r.id}/collect`}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {r && data.data && open?.kind === 'collect-fine' ? (
+        <MoneyDialog
+          title={tr('تحصيل')}
+          options={data.data.options}
+          branchId={r.branchId}
+          initial={open.owed}
+          path={`rentals/${r.id}/collect`}
+          extra={{ invoiceId: open.invoiceId }}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {r && data.data && open?.kind === 'fine' ? (
+        <FineDialog
+          rental={r}
+          options={data.data.options}
           onClose={() => setOpen(null)}
           onSaved={saved}
         />
