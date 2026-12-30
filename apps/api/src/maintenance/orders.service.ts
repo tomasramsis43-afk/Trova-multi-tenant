@@ -288,6 +288,17 @@ export class OrdersService {
       orderBy: { number: 'asc' },
     });
     const now = toDate(await today(tx, ctx.tenantId));
+    // The contract that covers this device on the day the order was raised.
+    const raised = toDate(fmt(o.createdAt));
+    const contract = await tx.maintContract.findFirst({
+      where: {
+        startDate: { lte: o.dueDate ?? raised },
+        endDate: { gte: o.dueDate ?? raised },
+        status: 'active',
+        plans: { some: { equipmentId: o.equipmentId } },
+      },
+      select: { id: true, number: true, includesParts: true },
+    });
     const costs = orderCosts(o);
     const seen = (v: string) => (viewer.costs ? v : null);
     return {
@@ -295,6 +306,7 @@ export class OrdersService {
       description: o.description,
       branch: { id: o.branch.id, name: o.branch.nameAr },
       plan: o.plan,
+      contract,
       planDue: day(o.planDue),
       reportedBy: person(o.reportedBy),
       customer,

@@ -71,6 +71,7 @@ export class PlansService {
       nextDue: fmt(p.nextDue),
       leadDays: p.leadDays,
       fromCompletion: p.fromCompletion,
+      contractId: p.contractId,
       assignee: person(p.assigneeId),
       isActive: p.isActive,
       lastDoneOn: p.lastDoneOn ? fmt(p.lastDoneOn) : null,
@@ -110,6 +111,13 @@ export class PlansService {
 
   async update(tx: TenantTx, ctx: Ctx, id: string, input: PlanInput): Promise<void> {
     const old = await lockPlan(tx, id);
+    // What a contract promised is changed by the contract; who goes and how early are not.
+    if (
+      old.contractId &&
+      Object.keys(input).some((k) => !['assigneeId', 'instructions', 'leadDays'].includes(k))
+    ) {
+      throw new ConflictException({ code: 'PLAN_UNDER_CONTRACT' });
+    }
     if (input.assigneeId && input.assigneeId !== old.assigneeId) {
       await expectMember(tx, input.assigneeId);
     }
@@ -136,6 +144,7 @@ export class PlansService {
 
   async remove(tx: TenantTx, ctx: Ctx, id: string): Promise<void> {
     const plan = await lockPlan(tx, id);
+    if (plan.contractId) throw new ConflictException({ code: 'PLAN_UNDER_CONTRACT' });
     if (await tx.maintOrder.count({ where: { planId: id } })) {
       throw new ConflictException({ code: 'PLAN_IN_USE' });
     }
@@ -146,6 +155,9 @@ export class PlansService {
   /** The order for the coming date, whether or not it is near. */
   async orderNow(tx: TenantTx, ctx: Ctx, id: string): Promise<{ id: string }> {
     const plan = await lockPlan(tx, id);
+    if (plan.endsOn && plan.nextDue > plan.endsOn) {
+      throw new ConflictException({ code: 'CONTRACT_ENDED' });
+    }
     if (!plan.isActive) throw new ConflictException({ code: 'PLAN_INACTIVE' });
     if (await openOrder(tx, id)) throw new ConflictException({ code: 'PLAN_HAS_OPEN_ORDER' });
     const equipment = await this.lockEquipment(tx, plan.equipmentId);
@@ -157,6 +169,7 @@ export class PlansService {
   /** The preventive order of a plan that has come due. Call with the plan locked or just written. */
   async createDue(tx: TenantTx, tenantId: string, plan: Plan): Promise<boolean> {
     if (!plan.isActive) return false;
+    if (plan.endsOn && plan.nextDue > plan.endsOn) return false;
     const day = toDate(await today(tx, tenantId));
     if (addDays(plan.nextDue, -plan.leadDays) > day) return false;
     if (await openOrder(tx, plan.id)) return false;
@@ -183,11 +196,14 @@ export class PlansService {
     const due = fmt(order.planDue!);
     // A skipped occurrence counts from the later of its date and today.
     const reference = done || doneOn > due ? doneOn : due;
+    const next = toDate(nextDue(rule(plan), due, reference));
     await tx.maintPlan.update({
       where: { id: plan.id },
       data: {
-        nextDue: toDate(nextDue(rule(plan), due, reference)),
+        nextDue: next,
         lastDoneOn: done ? toDate(doneOn) : undefined,
+        // A contract's visits stop with the contract.
+        isActive: plan.endsOn && next > plan.endsOn ? false : undefined,
       },
       select: { id: true },
     });

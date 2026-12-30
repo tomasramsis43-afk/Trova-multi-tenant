@@ -262,6 +262,13 @@ export class EquipmentService {
     }
     if (input.code && input.code !== old.code) await this.expectFreeCode(tx, input.code);
     if (
+      input.customerId !== undefined &&
+      input.customerId !== old.customerId &&
+      plans.some((p) => p.contractId && p.isActive)
+    ) {
+      throw new ConflictException({ code: 'EQUIPMENT_UNDER_CONTRACT' });
+    }
+    if (
       input.isActive === false &&
       (await tx.maintOrder.count({ where: { equipmentId: id, ...OPEN } }))
     ) {
@@ -293,6 +300,9 @@ export class EquipmentService {
     if (!old) throw notFound();
     if (await tx.maintOrder.count({ where: { equipmentId: id } })) {
       throw new ConflictException({ code: 'EQUIPMENT_IN_USE' });
+    }
+    if (await tx.maintPlan.count({ where: { equipmentId: id, contractId: { not: null } } })) {
+      throw new ConflictException({ code: 'EQUIPMENT_UNDER_CONTRACT' });
     }
     await tx.maintPlan.deleteMany({ where: { equipmentId: id } });
     await tx.maintEquipment.delete({ where: { id }, select: { id: true } });

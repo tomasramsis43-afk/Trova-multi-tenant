@@ -1,5 +1,18 @@
 /** Error codes of the maintenance API, in the words the user reads. */
 export const MAINTENANCE_ERRORS: Record<string, string> = {
+  CONTRACT_NOT_FOUND: 'عقد الصيانة غير موجود.',
+  CONTRACT_PERIODS_INVALID: 'مدة العقد لا تقبل القسمة على فترة السداد.',
+  VISIT_OUTSIDE_CONTRACT: 'تاريخ أول زيارة خارج مدة العقد.',
+  EQUIPMENT_UNDER_CONTRACT: 'المعدة ضمن عقد صيانة ساري في المدة نفسها.',
+  PLAN_UNDER_CONTRACT: 'هذه الخطة تابعة لعقد صيانة، فتُعدّل من العقد.',
+  CONTRACT_ENDED: 'انتهى هذا العقد.',
+  END_DATE_OUTSIDE_CONTRACT: 'تاريخ الإنهاء خارج مدة العقد.',
+  INSTALLMENT_NOT_FOUND: 'القسط غير موجود.',
+  INSTALLMENT_CANCELLED: 'أُلغي هذا القسط.',
+  INVOICE_NEEDS_APPROVAL: 'الفاتورة تحتاج اعتمادًا قبل ترحيلها، فلا تصدر من هنا.',
+  AMOUNT_INVALID: 'قيمة القسط يجب أن تكون أكبر من صفر.',
+  CONTRACT_ITEM_MISSING: 'رمز صنف العقد (AMC) مستخدم لأصناف مخزنية. غيّر رمز أحدها.',
+  TAX_CODE_NOT_FOUND: 'رمز الضريبة غير موجود أو موقوف.',
   ORDER_INVOICED: 'للأمر فاتورة قائمة. احذف مسودتها أو أصدر إشعارًا دائنًا أولًا.',
   ORDER_NO_CUSTOMER: 'معدة هذا الأمر ليست لعميل.',
   SERVICE_ITEM_REQUIRED: 'اختر صنف خدمة غير مخزني.',

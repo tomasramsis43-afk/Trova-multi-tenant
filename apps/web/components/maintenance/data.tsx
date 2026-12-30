@@ -73,6 +73,8 @@ export interface Plan {
   isActive: boolean;
   lastDoneOn: string | null;
   openOrderId: string | null;
+  /** Absent on a server that has not been redeployed. */
+  contractId?: string | null;
 }
 export interface Equipment extends EquipmentRow {
   manufacturer: string | null;
@@ -140,6 +142,7 @@ export interface Order extends OrderRow {
   description: string | null;
   branch: { id: string; name: string };
   plan: { id: string; title: string } | null;
+  contract?: { id: string; number: string; includesParts: boolean } | null;
   planDue: string | null;
   reportedBy: Person;
   customer: CustomerRef;
@@ -165,6 +168,65 @@ export interface PartsItem {
   tracking: 'none' | 'batch' | 'serial';
   onHand: string;
   lots: { code: string; qty: string; expiryDate: string | null }[];
+}
+
+export type ContractState = 'active' | 'expired' | 'ended';
+export const CONTRACT_STATE: Record<ContractState, { text: string; tone: string }> = {
+  active: { text: 'ساري', tone: 'is-ok' },
+  expired: { text: 'انتهت مدته', tone: 'is-warn' },
+  ended: { text: 'أُنهي', tone: '' },
+};
+export interface ContractRow {
+  id: string;
+  number: string;
+  title: string;
+  customer: string;
+  startDate: string;
+  endDate: string;
+  amount: string;
+  billingMonths: number;
+  state: ContractState;
+  overdue: number;
+}
+export interface Contract extends Omit<ContractRow, 'customer' | 'overdue'> {
+  customer: { id: string; nameAr: string; phone: string | null };
+  branch: { id: string; name: string };
+  taxCode: { id: string; nameAr: string };
+  endedOn: string | null;
+  visitMonths: number;
+  includesParts: boolean;
+  notes: string | null;
+  equipment: EquipmentRef[];
+  technicians: string[];
+  installments: {
+    id: string;
+    seq: number;
+    dueDate: string;
+    periodFrom: string | null;
+    periodTo: string | null;
+    amount: string;
+    paid: string;
+    invoiceId: string | null;
+    cancelled: boolean;
+    overdue: boolean;
+  }[];
+  visits: {
+    id: string;
+    number: string;
+    status: OrderStatus;
+    dueDate: string | null;
+    finishedOn: string | null;
+    equipment: EquipmentRef;
+  }[];
+  planned: { date: string; equipment: EquipmentRef }[];
+}
+export interface ContractOptions {
+  currency: string;
+  customers: { id: string; nameAr: string }[];
+  equipment: (EquipmentRef & { customerId: string })[];
+  branches: { id: string; name: string }[];
+  taxCodes: { id: string; nameAr: string; rate: string }[];
+  people: { userId: string; email: string }[];
 }
 
 export function useMntAccess() {

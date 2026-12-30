@@ -70,11 +70,15 @@ describe('screens of each line of business', () => {
         ?.screens.map((s) => s.title),
     ).toEqual(['الأصناف والخدمات']);
     expect(ids('grocery')).not.toContain('sales-orders');
-    // Everything but the screens of site work: estimates and letters of guarantee.
+    // Everything but the screens of site work (estimates and letters of guarantee) and of
+    // contracts sold to repair customers.
     const site = ['estimates', 'guarantees'];
+    const repairs = ['maintenance-contracts'];
     expect(ids('distribution')).toEqual(
-      expect.arrayContaining(ids(null).filter((id) => !site.includes(id))),
+      expect.arrayContaining(ids(null).filter((id) => ![...site, ...repairs].includes(id))),
     );
+    for (const id of repairs) expect(ids('restaurant')).not.toContain(id);
+    expect(ids('field_service')).toEqual(expect.arrayContaining(repairs));
     for (const id of site) expect(ids('distribution')).not.toContain(id);
     expect(ids('contracting')).toEqual(expect.arrayContaining(site));
   });
