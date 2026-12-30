@@ -7,6 +7,7 @@ import { liveInvoices } from '../projects/billed.js';
 import { SalesInvoiceService, type InvoiceLineInput } from '../sales/sales-invoice.service.js';
 import { audit, type Ctx } from './common.js';
 import { contractOf, lockOrder, orderCosts } from './orders.service.js';
+import { quoteOf } from './quotes.service.js';
 
 export interface MaintInvoiceInput {
   date: string;
@@ -15,6 +16,7 @@ export interface MaintInvoiceInput {
   taxCodeId: string;
   parts: { itemId: string; unitPrice: string; priceIncludesTax?: true }[];
   charges: { description: string; amount: string; priceIncludesTax?: true }[];
+  fromQuote?: true;
 }
 
 /**
@@ -121,8 +123,13 @@ export class MaintBillingService {
       throw new BadRequestException({ code: 'SERVICE_ITEM_REQUIRED' });
     }
 
+    // The approved quote is the price agreed, parts and all.
+    const quote = input.fromQuote ? await quoteOf(tx, orderId) : null;
+    if (input.fromQuote && quote?.status !== 'approved') {
+      throw new ConflictException({ code: 'QUOTE_NOT_APPROVED' });
+    }
     // Parts a contract includes are already paid for; only other work is billed.
-    const covered = (await contractOf(tx, order))?.includesParts === true;
+    const covered = quote !== null || (await contractOf(tx, order))?.includesParts === true;
     const used = await tx.maintPartLine.findMany({
       where: { issue: { orderId: covered ? { in: [] } : orderId } },
       select: {
@@ -156,7 +163,7 @@ export class MaintBillingService {
       qty,
       ...price,
     });
-    const lines = [...parts].map(([itemId, p]) => {
+    const lines: InvoiceLineInput[] = [...parts].map(([itemId, p]) => {
       const sent = input.parts.find((x) => x.itemId === itemId);
       const price = sent
         ? { unitPrice: sent.unitPrice, priceIncludesTax: sent.priceIncludesTax }
@@ -169,6 +176,18 @@ export class MaintBillingService {
         line(c.description, '1', { unitPrice: c.amount, priceIncludesTax: c.priceIncludesTax }),
       ),
     );
+    if (quote) {
+      // Anything charged beside it is extra work and stays.
+      lines.unshift(
+        ...quote.lines.map((l) => ({
+          ...line(l.description, l.qty, {
+            unitPrice: l.unitPrice,
+            ...(quote.pricesIncludeTax ? { priceIncludesTax: true as const } : {}),
+          }),
+          taxCodeId: quote.taxCodeId,
+        })),
+      );
+    }
     if (!lines.length) throw new BadRequestException({ code: 'NOTHING_TO_BILL' });
 
     const doc = await this.invoices.createDraft(tx, ctx, scope, {

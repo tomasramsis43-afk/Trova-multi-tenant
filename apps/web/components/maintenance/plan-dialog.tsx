@@ -9,13 +9,17 @@ import { DialogButtons, grid, Pending, useLoad } from '../purchases/common';
 import { Dialog, Field, SelectField } from '../ui';
 import {
   FailureAlert,
+  METER_UNIT,
   MNT,
   PeopleOptions,
   TextArea,
   useMntSave,
   type Options,
   type Plan,
+  type PlannedPart,
 } from './data';
+import { isReading } from './meter';
+import { PlanParts } from './plan-parts';
 import { UNIT_NAME, type Unit } from './format';
 import { tr } from '../../lib/i18n';
 
@@ -47,10 +51,30 @@ export function PlanDialog({
     assigneeId: plan?.assignee?.userId ?? '',
   }));
   const [form, setForm] = useState(before);
+  const [meterEvery, setMeterEvery] = useState(plan?.meterEvery ?? '');
+  const [parts, setParts] = useState<PlannedPart[]>(plan?.parts ?? []);
   const { busy, failure, save } = useMntSave();
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  const meterUnit =
+    plan?.meterUnit ??
+    options.data?.equipment.find((e) => e.id === form.equipmentId)?.meterUnit ??
+    null;
+  const meterOk = !meterEvery || (isReading(meterEvery) && Number(meterEvery) > 0);
+  // What changed of the meter and the parts; nothing on a server that knows neither.
+  const extras = () => {
+    const sent = parts.map((p) => ({ itemId: p.itemId, qty: p.qty }));
+    const was = (plan?.parts ?? []).map((p) => ({ itemId: p.itemId, qty: p.qty }));
+    return {
+      ...(meterUnit && meterEvery !== (plan?.meterEvery ?? '')
+        ? { meterEvery: meterEvery || null }
+        : {}),
+      ...(JSON.stringify(sent) !== JSON.stringify(was) ? { parts: sent } : {}),
+    };
+  };
   const valid = Boolean(
     options.data &&
+    meterOk &&
+    parts.every((p) => /^\d{1,10}(\.\d{1,4})?$/.test(p.qty) && Number(p.qty) > 0) &&
     form.equipmentId &&
     form.title.trim() &&
     whole(form.every, 1, 999) &&
@@ -69,15 +93,21 @@ export function PlanDialog({
       if (!plan) {
         await api(`${MNT}/plans`, {
           method: 'POST',
-          body: Object.fromEntries(
-            keys.map((k) => [k, value(k)] as const).filter(([, v]) => v !== null),
-          ),
+          body: {
+            ...Object.fromEntries(
+              keys.map((k) => [k, value(k)] as const).filter(([, v]) => v !== null),
+            ),
+            ...extras(),
+          },
         });
       } else {
         // Only what changed: sending the start date again would move the next due date.
-        const body = Object.fromEntries(
-          keys.filter((k) => form[k] !== before[k]).map((k) => [k, value(k)]),
-        );
+        const body = {
+          ...Object.fromEntries(
+            keys.filter((k) => form[k] !== before[k]).map((k) => [k, value(k)]),
+          ),
+          ...extras(),
+        };
         if (Object.keys(body).length) {
           await api(`${MNT}/plans/${plan.id}`, { method: 'PATCH', body });
         }
@@ -168,6 +198,18 @@ export function PlanDialog({
             />
             {tr('يُحسب الموعد التالي من تاريخ التنفيذ الفعلي')}
           </label>
+          {meterUnit ? (
+            <Field
+              label={tr('وأيضًا كل كذا {unit} (اختياري)', { unit: tr(METER_UNIT[meterUnit]) })}
+              hint={tr('يُنشأ الأمر عند أقرب الموعدين: التاريخ أو العداد')}
+              inputMode="decimal"
+              dir="ltr"
+              value={meterEvery}
+              error={meterOk ? null : tr('رقم أكبر من صفر')}
+              onChange={(e) => setMeterEvery(latin(e.target.value))}
+            />
+          ) : null}
+          <PlanParts parts={parts} onChange={setParts} />
           <TextArea
             label={tr('تعليمات التنفيذ (اختياري)')}
             value={form.instructions}

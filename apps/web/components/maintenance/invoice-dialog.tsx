@@ -73,7 +73,12 @@ export function InvoiceDialog({
   );
   const used = new Map<string, { name: string; price: string; gross: boolean; qty: string }>();
   // Parts a contract includes are already paid for.
-  const covered = order.contract?.includesParts === true;
+  const quote =
+    order.quote && 'total' in order.quote && order.quote.status === 'approved' ? order.quote : null;
+  // What the customer approved is billed as it stands, unless the person says otherwise.
+  const [fromQuote, setFromQuote] = useState(true);
+  const byQuote = Boolean(quote) && fromQuote;
+  const covered = byQuote || order.contract?.includesParts === true;
   for (const l of covered ? [] : order.parts.flatMap((p) => p.lines)) {
     if (Number(l.qty) > Number(l.returnedQty)) {
       used.set(l.itemId, {
@@ -100,9 +105,11 @@ export function InvoiceDialog({
   const priceOf = (id: string) => prices[id] ?? used.get(id)!.price;
   const priced = [...used.keys()].every((id) => priceOf(id) !== '' && !isNaN(Number(priceOf(id))));
   const labourOk = !labour || isExactAmount(labour, currency);
-  const valid = Boolean(
-    date && warehouseId && itemId && taxCodeId && priced && labourOk && (used.size || labour),
-  );
+  const valid = byQuote
+    ? Boolean(date && warehouseId && itemId && taxCodeId)
+    : Boolean(
+        date && warehouseId && itemId && taxCodeId && priced && labourOk && (used.size || labour),
+      );
 
   // What the customer will be asked for, so it can be said before the invoice is made.
   const rate = refs.data?.taxes.find((t) => t.id === taxCodeId)?.rate;
@@ -132,6 +139,7 @@ export function InvoiceDialog({
           warehouseId,
           itemId,
           taxCodeId,
+          ...(byQuote ? { fromQuote: true } : {}),
           parts: [...used].map(([id, p]) => ({
             itemId: id,
             unitPrice: priceOf(id),
@@ -140,7 +148,7 @@ export function InvoiceDialog({
           charges: labour
             ? [
                 {
-                  description: tr('أجور الصيانة'),
+                  description: byQuote ? tr('أعمال إضافية') : tr('أجور الصيانة'),
                   amount: labour,
                   ...(inclusive ? { priceIncludesTax: true } : {}),
                 },
@@ -177,7 +185,28 @@ export function InvoiceDialog({
       }
     >
       <FailureAlert failure={failure} />
-      {covered ? (
+      {quote ? (
+        <label className="t-row">
+          <input
+            type="checkbox"
+            checked={fromQuote}
+            onChange={(e) => setFromQuote(e.target.checked)}
+          />
+          {tr('فوترة حسب عرض السعر الموافق عليه ({total})', {
+            total: `${formatAmount(quote.total)} ${currency}`,
+          })}
+        </label>
+      ) : null}
+      {byQuote &&
+      order.parts.some((p) => p.lines.some((l) => Number(l.qty) > Number(l.returnedQty))) ? (
+        <Alert
+          tone="warn"
+          title={tr(
+            'القطع المصروفة لا تُضاف تلقائيًا عند الفوترة من العرض. ما زاد عن العرض أضفه في «أعمال إضافية».',
+          )}
+        />
+      ) : null}
+      {covered && !byQuote ? (
         <Alert tone="info" title={tr('قطع الغيار مشمولة في عقد الصيانة، فلا تُضاف للفاتورة.')} />
       ) : null}
       {!refs.data ? (
@@ -208,14 +237,20 @@ export function InvoiceDialog({
             />
           ))}
           <Field
-            label={inclusive ? tr('أجور الصيانة (شامل الضريبة)') : tr('أجور الصيانة')}
+            label={
+              byQuote
+                ? tr('أعمال إضافية فوق العرض')
+                : inclusive
+                  ? tr('أجور الصيانة (شامل الضريبة)')
+                  : tr('أجور الصيانة')
+            }
             inputMode="decimal"
             dir="ltr"
             value={labour}
             error={labourOk ? null : tr('مبلغ غير صحيح')}
             onChange={(e) => setLabour(latin(e.target.value))}
           />
-          {total !== null ? (
+          {total !== null && !byQuote ? (
             <p style={{ margin: 0, gridColumn: '1 / -1' }}>
               <b>
                 {tr('سيدفع العميل {total}', {

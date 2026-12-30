@@ -15,6 +15,7 @@ import {
 } from '../../../../../components/maintenance/data';
 import { EquipmentDialog } from '../../../../../components/maintenance/equipment-dialog';
 import { PlanDialog } from '../../../../../components/maintenance/plan-dialog';
+import { MeterPanel } from '../../../../../components/maintenance/meter';
 import { PlanList } from '../../../../../components/maintenance/plan-list';
 import { ReportDialog } from '../../../../../components/maintenance/report-dialog';
 import { ConfirmDialog, money, Pending, useLoad } from '../../../../../components/purchases/common';
@@ -175,6 +176,7 @@ export default function OneEquipmentPage() {
         </dl>
       </section>
 
+      <MeterPanel equipment={e} onChanged={reload} />
       <section className="t-panel" aria-label={tr('خطط الصيانة')}>
         <div className="t-panel-h">
           <h2>{tr('خطط الصيانة')}</h2>

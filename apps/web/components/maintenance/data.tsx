@@ -32,6 +32,16 @@ export interface EquipmentRef {
   code: string;
   name: string;
 }
+export type MeterUnit = 'km' | 'hour';
+export const METER_UNIT = { km: 'كيلومتر', hour: 'ساعة تشغيل' } as const;
+export interface PlannedPart {
+  itemId: string;
+  qty: string;
+  sku: string;
+  nameAr: string;
+  baseUnit: string;
+}
+
 export interface Options {
   equipment: (EquipmentRef & {
     location: string | null;
@@ -41,6 +51,7 @@ export interface Options {
     serialNo?: string | null;
     customerId?: string | null;
     hasOpenOrder?: boolean;
+    meterUnit?: MeterUnit | null;
   })[];
   people: { userId: string; email: string }[];
   branches: { id: string; name: string }[];
@@ -75,6 +86,10 @@ export interface Plan {
   openOrderId: string | null;
   /** Absent on a server that has not been redeployed. */
   contractId?: string | null;
+  meterUnit?: MeterUnit | null;
+  meterEvery?: string | null;
+  meterNext?: string | null;
+  parts?: PlannedPart[];
 }
 export interface Equipment extends EquipmentRow {
   manufacturer: string | null;
@@ -86,6 +101,8 @@ export interface Equipment extends EquipmentRow {
   responsible: Person;
   notes: string | null;
   customer: CustomerRef;
+  /** Absent on a server that has not been redeployed. */
+  meter?: { unit: MeterUnit; value: string | null; on: string | null } | null;
   plans: Plan[];
   totals: {
     orders: number;
@@ -144,8 +161,11 @@ export interface Order extends OrderRow {
   plan: { id: string; title: string } | null;
   contract?: { id: string; number: string; includesParts: boolean } | null;
   /** Absent on a server that has not been redeployed. */
+  planParts?: PlannedPart[];
   visitAt?: string | null;
   visitMinutes?: number | null;
+  /** Only the state for whoever may not see prices. */
+  quote?: Quote | Pick<Quote, 'status'> | null;
   signature?: { signerName: string; signedAt: string; image: string } | null;
   planDue: string | null;
   reportedBy: Person;
@@ -174,6 +194,22 @@ export interface PartsItem {
   lots: { code: string; qty: string; expiryDate: string | null }[];
 }
 
+export interface Quote {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  lines: { description: string; qty: string; unitPrice: string }[];
+  taxCodeId: string;
+  pricesIncludeTax: boolean;
+  net: string;
+  tax: string;
+  total: string;
+  validUntil: string;
+  notes: string | null;
+  approverName: string | null;
+  method: 'in_person' | 'phone' | 'message' | null;
+  reason: string | null;
+}
+
 export interface VisitCard {
   id: string;
   number: string;
@@ -188,6 +224,7 @@ export interface VisitCard {
   location: string | null;
   customer: { name: string; phone: string | null; address: string | null } | null;
   signed: boolean;
+  quotePending?: boolean;
 }
 export interface Calendar {
   date: string;

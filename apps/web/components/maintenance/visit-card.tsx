@@ -68,6 +68,9 @@ export function VisitRow({
           </span>
         ) : null}
         {v.urgent ? <span className="t-badge is-bad">{tr('عاجل')}</span> : null}
+        {v.quotePending ? (
+          <span className="t-badge is-warn">{tr('بانتظار موافقة العميل')}</span>
+        ) : null}
         {v.signed ? <span className="t-badge is-ok">{tr('موقّع')}</span> : null}
         <StatusBadge status={v.status} of={ORDER_STATUS} />
         {children}

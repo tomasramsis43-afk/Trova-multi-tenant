@@ -14,7 +14,8 @@ import { liveInvoices } from '../projects/billed.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { activeMember, audit, people, type Ctx } from './common.js';
 import { coveringContract } from './coverage.js';
-import { lockPlan, openOrder, PlansService } from './plans.service.js';
+import { lockPlan, openOrder, PlansService, partNames, planParts } from './plans.service.js';
+import { expectNoPendingQuote, quoteOf } from './quotes.service.js';
 import { expectFree } from './visits.service.js';
 
 export type OrderStatus = 'open' | 'in_progress' | 'done' | 'cancelled';
@@ -240,10 +241,15 @@ export class OrdersService {
       where: {
         status: 'done',
         customerId: { not: null },
-        NOT: {
-          plan: { contract: { isNot: null } },
-          OR: [{ plan: { contract: { includesParts: true } } }, { issues: { none: {} } }],
-        },
+        OR: [
+          { quotes: { some: { status: 'approved' } } },
+          {
+            NOT: {
+              plan: { contract: { isNot: null } },
+              OR: [{ plan: { contract: { includesParts: true } } }, { issues: { none: {} } }],
+            },
+          },
+        ],
       },
       select: { id: true, invoiceId: true },
     });
@@ -316,6 +322,19 @@ export class OrdersService {
     const signature = await tx.maintSignature.findUnique({
       where: { tenantId_orderId: { tenantId: ctx.tenantId, orderId: id } },
     });
+    const quote = await quoteOf(tx, id);
+    // What the plan says to replace, ready for whoever issues the parts.
+    const planned = o.planId
+      ? planParts(
+          (
+            await tx.maintPlan.findUniqueOrThrow({
+              where: { id: o.planId },
+              select: { parts: true },
+            })
+          ).parts,
+        )
+      : [];
+    const partName = await partNames(tx, planned);
     const costs = orderCosts(o);
     const seen = (v: string) => (viewer.costs ? v : null);
     return {
@@ -323,9 +342,12 @@ export class OrdersService {
       description: o.description,
       branch: { id: o.branch.id, name: o.branch.nameAr },
       plan: o.plan,
+      planParts: planned.map(partName),
       contract,
       visitAt: iso(o.visitAt),
       visitMinutes: o.visitMinutes,
+      // Whoever does the work needs only to know whether to wait; the prices are the manager's.
+      quote: quote && (viewer.manage || viewer.costs ? quote : { status: quote.status }),
       signature: signature
         ? {
             signerName: signature.signerName,
@@ -506,6 +528,7 @@ export class OrdersService {
 
   async start(tx: TenantTx, ctx: Ctx, order: Awaited<ReturnType<typeof lockOrder>>, date: string) {
     if (order.status !== 'open') throw new ConflictException({ code: 'ORDER_NOT_OPEN' });
+    await expectNoPendingQuote(tx, order.id);
     await this.pastDay(tx, ctx, date);
     await tx.maintOrder.update({
       where: { id: order.id },
@@ -527,6 +550,7 @@ export class OrdersService {
     const { order, plan } = await this.lockWithPlan(tx, id);
     allow(order);
     if (!isOpen(order.status)) throw new ConflictException({ code: 'ORDER_NOT_OPEN' });
+    await expectNoPendingQuote(tx, order.id);
     await this.pastDay(tx, ctx, input.date);
     const date = toDate(input.date);
     if (order.startedOn && date < order.startedOn) {

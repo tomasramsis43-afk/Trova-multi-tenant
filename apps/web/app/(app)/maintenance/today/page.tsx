@@ -35,7 +35,7 @@ export default function MaintenanceTodayPage() {
 
   const actions = (v: VisitCard) => (
     <>
-      {writable && v.status === 'open' ? (
+      {writable && v.status === 'open' && !v.quotePending ? (
         <button
           type="button"
           className="t-btn t-btn-primary"

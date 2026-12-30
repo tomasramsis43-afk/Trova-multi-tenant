@@ -7,7 +7,7 @@ import { api } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { today } from '../../lib/ledger';
 import { ConfirmDialog } from '../purchases/common';
-import { FailureAlert, MNT, useMntAccess, useMntSave, type Plan } from './data';
+import { FailureAlert, METER_UNIT, MNT, useMntAccess, useMntSave, type Plan } from './data';
 import { dueState, intervalText } from './format';
 import { PlanDialog } from './plan-dialog';
 import { tr } from '../../lib/i18n';
@@ -54,6 +54,20 @@ export function PlanList({
                   <span className="t-num">{formatDate(p.nextDue)}</span>
                   {p.assignee ? ` · ${p.assignee.email}` : ''}
                 </span>
+                {p.meterEvery && p.meterUnit ? (
+                  <span className="t-muted" style={{ display: 'block' }}>
+                    {tr('وكل {every} {unit}، القادم عند {next}', {
+                      every: p.meterEvery,
+                      unit: tr(METER_UNIT[p.meterUnit]),
+                      next: p.meterNext!,
+                    })}
+                  </span>
+                ) : null}
+                {p.parts?.length ? (
+                  <span className="t-muted" style={{ display: 'block' }}>
+                    {tr('القطع')}: {p.parts.map((x) => `${x.nameAr} × ${x.qty}`).join(' · ')}
+                  </span>
+                ) : null}
               </span>
               <span className="t-row mnt-side">
                 {state === 'overdue' ? (
