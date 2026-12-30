@@ -14,6 +14,9 @@ export interface VehicleInput {
   year?: number | null;
   odometer?: number;
   dailyRate?: string | null;
+  weeklyRate?: string | null;
+  monthlyRate?: string | null;
+  lateHourRate?: string | null;
   registrationExpiry?: string | null;
   insuranceExpiry?: string | null;
   inspectionExpiry?: string | null;
@@ -59,6 +62,9 @@ export class FleetRegistryService {
       year: v.year,
       odometer: v.odometer,
       dailyRate: v.dailyRate?.toFixed() ?? null,
+      weeklyRate: v.weeklyRate?.toFixed() ?? null,
+      monthlyRate: v.monthlyRate?.toFixed() ?? null,
+      lateHourRate: v.lateHourRate?.toFixed() ?? null,
       status: v.status,
       onRoad: onRoad.has(v.id),
       registrationExpiry: isoOrNull(v.registrationExpiry),
@@ -71,7 +77,9 @@ export class FleetRegistryService {
   async createVehicle(tx: TenantTx, ctx: Ctx, scope: BranchScope, input: VehicleInput) {
     await expectBranch(tx, input.branchId);
     requireBranch(scope, input.branchId, 'BRANCH_NOT_FOUND');
-    if (input.dailyRate) await requireExact(tx, input.dailyRate);
+    for (const v of [input.dailyRate, input.weeklyRate, input.monthlyRate, input.lateHourRate]) {
+      if (v) await requireExact(tx, v);
+    }
     try {
       const vehicle = await tx.flVehicle.create({
         data: {
@@ -82,6 +90,9 @@ export class FleetRegistryService {
           year: input.year ?? null,
           odometer: input.odometer ?? 0,
           dailyRate: input.dailyRate ?? null,
+          weeklyRate: input.weeklyRate ?? null,
+          monthlyRate: input.monthlyRate ?? null,
+          lateHourRate: input.lateHourRate ?? null,
           registrationExpiry: optionalDate(input.registrationExpiry),
           insuranceExpiry: optionalDate(input.insuranceExpiry),
           inspectionExpiry: optionalDate(input.inspectionExpiry),
@@ -118,7 +129,9 @@ export class FleetRegistryService {
     ) {
       throw new ConflictException({ code: 'VEHICLE_RENTED' });
     }
-    if (patch.dailyRate) await requireExact(tx, patch.dailyRate);
+    for (const v of [patch.dailyRate, patch.weeklyRate, patch.monthlyRate, patch.lateHourRate]) {
+      if (v) await requireExact(tx, v);
+    }
     try {
       await tx.flVehicle.update({
         where: { id },
@@ -128,6 +141,9 @@ export class FleetRegistryService {
           year: patch.year,
           odometer: patch.odometer,
           dailyRate: patch.dailyRate,
+          weeklyRate: patch.weeklyRate,
+          monthlyRate: patch.monthlyRate,
+          lateHourRate: patch.lateHourRate,
           status: patch.status,
           registrationExpiry: optionalDate(patch.registrationExpiry),
           insuranceExpiry: optionalDate(patch.insuranceExpiry),

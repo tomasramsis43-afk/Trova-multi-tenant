@@ -20,6 +20,9 @@ export interface Vehicle {
   year: number | null;
   odometer: number;
   dailyRate: string | null;
+  weeklyRate: string | null;
+  monthlyRate: string | null;
+  lateHourRate: string | null;
   status: 'active' | 'out_of_service';
   onRoad: boolean;
   registrationExpiry: string | null;
@@ -120,6 +123,9 @@ export interface FreeCar {
   plate: string;
   name: string;
   dailyRate: string | null;
+  weeklyRate: string | null;
+  monthlyRate: string | null;
+  lateHourRate: string | null;
 }
 export interface Rental extends RentalRow {
   branchId: string;
@@ -137,6 +143,25 @@ export interface Rental extends RentalRow {
   kmIn: number | null;
   returnedOn: string | null;
   notes: string | null;
+  weeklyRate: string | null;
+  monthlyRate: string | null;
+  lateHourRate: string | null;
+  pickupTime: string | null;
+  returnTime: string | null;
+  extraDriverName: string | null;
+  extraDriverLicense: string | null;
+  extraDriverLicenseExpiry: string | null;
+  returnBranchId: string | null;
+  dropoffFee: string;
+  fines: {
+    id: string;
+    description: string;
+    amount: string;
+    date: string;
+    invoiceId: string;
+    invoiceNumber: string | null;
+    owed: string;
+  }[];
   charges: { id: string; description: string; amount: string }[];
   payments: {
     receiptId: string;
@@ -154,7 +179,11 @@ export interface Rental extends RentalRow {
 }
 export interface Quote {
   days: number;
+  parts: { unit: 'month' | 'week' | 'day'; qty: number; price: string }[];
   rent: string;
+  lateHours: number;
+  lateAmount: string;
+  dropoffFee: string;
   extraKm: number;
   extraKmAmount: string;
   charges: string;

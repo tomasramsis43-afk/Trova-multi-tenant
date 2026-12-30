@@ -8,10 +8,10 @@ import {
   type Options,
   type RentalRow,
 } from '../../../../components/fleet/data';
-import { BookDialog } from '../../../../components/fleet/rental-dialogs';
+import { BookDialog, RentalTermsDialog } from '../../../../components/fleet/rental-dialogs';
 import { money, Pending, useLoad } from '../../../../components/purchases/common';
 import { CUSTOMERS, type Customer } from '../../../../components/sales/data';
-import { Empty, SelectField } from '../../../../components/ui';
+import { Alert, Empty, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { formatDate } from '../../../../lib/format';
 import { tr } from '../../../../lib/i18n';
@@ -25,6 +25,8 @@ export default function RentalsPage() {
   const book = access.subscription.writable && can(access, 'fleet.rentals.manage');
   const [view, setView] = useState<'open' | 'all'>('open');
   const [open, setOpen] = useState(false);
+  const [terms, setTerms] = useState<{ rentalTerms: string | null } | null>(null);
+  const [termsError, setTermsError] = useState(false);
   const data = useLoad(
     async () => {
       const [rentals, options, customers] = await Promise.all([
@@ -49,12 +51,26 @@ export default function RentalsPage() {
             {tr('السيارات')}
           </Link>
           {book ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() =>
+                void api<{ rentalTerms: string | null }>(`${FLEET}/rental-terms`)
+                  .then(setTerms)
+                  .catch(() => setTermsError(true))
+              }
+            >
+              {tr('شروط العقد')}
+            </button>
+          ) : null}
+          {book ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setOpen(true)}>
               {tr('حجز جديد')}
             </button>
           ) : null}
         </div>
       </div>
+      {termsError ? <Alert tone="bad" title={tr('تعذّر فتح شروط العقد. أعد المحاولة.')} /> : null}
       <SelectField
         label={tr('اعرض')}
         value={view}
@@ -107,6 +123,13 @@ export default function RentalsPage() {
           </table>
         </div>
       )}
+      {terms ? (
+        <RentalTermsDialog
+          terms={terms.rentalTerms}
+          onClose={() => setTerms(null)}
+          onSaved={() => setTerms(null)}
+        />
+      ) : null}
       {open && data.data ? (
         <BookDialog
           options={data.data.options}
