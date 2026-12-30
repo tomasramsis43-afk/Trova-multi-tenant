@@ -176,6 +176,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['طلبات', 'orders'],
   },
   {
+    id: 'restaurant-gift-cards',
+    title: 'بطاقات الهدايا والأرصدة',
+    href: '/restaurant/gift-cards',
+    group: 'restaurant',
+    anyOf: ['restaurant.giftcards.manage'],
+    module: 'restaurant',
+    keywords: ['هدية', 'رصيد', 'قسيمة', 'gift card'],
+  },
+  {
     id: 'restaurant-delivery',
     title: 'متابعة التوصيل',
     href: '/restaurant/delivery',

@@ -98,4 +98,14 @@ export const restaurantReports: Dictionary = {
   الطلبات: 'Orders',
   'رسوم التوصيل': 'Delivery fees',
   'صافي الإيراد': 'Net revenue',
+  'بطاقات الهدايا والأرصدة': 'Gift cards and balances',
+  'ما شُحن وصُرف واستُرد من كل بطاقة في الفترة، ورصيدها المتبقي حتى نهايتها.':
+    'What each card was loaded with, spent and refunded in the period, and its balance at the end.',
+  'رمز البطاقة': 'Card code',
+  العميل: 'Customer',
+  الجوال: 'Mobile',
+  شُحن: 'Loaded',
+  صُرف: 'Spent',
+  استُرد: 'Refunded',
+  الرصيد: 'Balance',
 };

@@ -176,3 +176,20 @@ describe('gift cards and prepaid balance', () => {
     await load({ requestId, amount: '31', code: 'CARD1' }).expect(400);
   });
 });
+
+describe('gift card report', () => {
+  it('shows each card with what moved and what is left', async () => {
+    const { c, load } = await shop();
+    await load({ amount: '80', code: 'REPORT1', holder: 'سارة' }).expect(201);
+    const report = (await get(c.s, `/v1/reports/rest-gift-cards?from=${DAY}&to=${DAY}`).expect(200))
+      .body as { rows: Record<string, string>[] };
+    expect(report.rows).toEqual([
+      expect.objectContaining({
+        code: 'REPORT1',
+        loaded: '80.00',
+        spent: '0.00',
+        balance: '80.00',
+      }),
+    ]);
+  });
+});

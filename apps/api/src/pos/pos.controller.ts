@@ -33,6 +33,7 @@ import { AuthzService } from '../authz/authz.service.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { effectivePrice, tillPrices, type Price } from '../sales/list-prices.js';
 import { offersFrom } from '../sales/offers.js';
+import { GiftCardService } from '../restaurant/gift-card.service.js';
 import { SettlementService } from '../restaurant/settlement.service.js';
 import { eInvoicingState } from '../e-invoicing/queue.js';
 import { checkMoneyAccount } from './pos-settings.controller.js';
@@ -183,6 +184,7 @@ export class PosController {
     private readonly prisma: PrismaService,
     private readonly pos: PosService,
     private readonly restaurant: SettlementService,
+    private readonly giftCards: GiftCardService,
   ) {}
 
   private ctx(req: AuthzRequest) {
@@ -443,7 +445,10 @@ export class PosController {
         // unknown document and break the chain.
         acceptsReturns: true,
         // The same goes for payments: a till that never saw this list takes cash only.
-        paymentMethods,
+        // The flag is only there when true: a till built before cards reads the rest as it did.
+        paymentMethods: paymentMethods.map(({ isGiftCard, ...m }) =>
+          isGiftCard ? { ...m, isGiftCard } : m,
+        ),
         // And for restaurant orders: a sale names one only once this was true.
         restaurantOrders: req.access!.modules.has('restaurant'),
         // Labels starting with this carry an item and its weight (lib/pos/cart.ts on the till).
@@ -459,6 +464,25 @@ export class PosController {
   }
 
   /** A member's points, for the till to offer them. */
+  /** What a gift card or prepaid balance holds, before it pays at this till. */
+  @Get('devices/:id/gift-card')
+  @RequirePermission('pos.sales.create')
+  giftCard(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query('code') code: string,
+  ) {
+    return this.inTenant(req, async (tx) => {
+      await this.device(tx, id);
+      const card =
+        req.access!.modules.has('restaurant') && typeof code === 'string' && code.length <= 40
+          ? await this.giftCards.find(tx, code)
+          : null;
+      if (!card) throw new NotFoundException({ code: 'CARD_NOT_FOUND' });
+      return { balance: await this.giftCards.balance(tx, card.id) };
+    });
+  }
+
   @Get('devices/:id/loyalty')
   @RequirePermission('pos.sales.create')
   loyaltyBalance(

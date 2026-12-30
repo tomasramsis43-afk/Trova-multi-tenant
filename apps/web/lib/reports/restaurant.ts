@@ -232,6 +232,22 @@ export const RESTAURANT_REPORTS: readonly ReportInfo[] = [
     ],
   },
   {
+    id: 'rest-gift-cards',
+    title: 'بطاقات الهدايا والأرصدة',
+    about: 'ما شُحن وصُرف واستُرد من كل بطاقة في الفترة، ورصيدها المتبقي حتى نهايتها.',
+    group: 'restaurant',
+    period: 'range',
+    columns: [
+      { key: 'code', title: 'رمز البطاقة' },
+      { key: 'holder', title: 'العميل' },
+      { key: 'phone', title: 'الجوال' },
+      { key: 'loaded', title: 'شُحن', type: 'money' },
+      { key: 'spent', title: 'صُرف', type: 'money' },
+      { key: 'refunded', title: 'استُرد', type: 'money' },
+      { key: 'balance', title: 'الرصيد', type: 'money' },
+    ],
+  },
+  {
     id: 'rest-waste-reasons',
     title: 'الهالك والتالف حسب السبب',
     about: 'عدد مرات التسجيل وتكلفتها لكل سبب، لمعرفة أين يضيع الطعام.',

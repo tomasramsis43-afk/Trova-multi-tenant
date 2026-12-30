@@ -361,4 +361,6 @@ export const nav: Dictionary = {
   'متابعة التوصيل': 'Delivery tracking',
   سائق: 'driver',
   'مندوب توصيل': 'delivery rider',
+  'بطاقات الهدايا والأرصدة': 'Gift cards and balances',
+  هدية: 'gift',
 };

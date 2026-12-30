@@ -316,4 +316,10 @@ export const pos: Dictionary = {
   'صرف نقاط أكثر من رصيد العميل': 'More points spent than the customer had',
   'نقاط مصروفة': 'Points used',
   'عدد الحركات': 'Entries',
+  'رمز البطاقة أو جوال العميل': 'Card code or customer mobile',
+  'التحقق من الرصيد': 'Check balance',
+  'رصيد البطاقة {amount}': 'Card balance {amount}',
+  'لا يكفي للمبلغ.': 'Not enough for the amount.',
+  'دفع ببطاقة هدية رصيدها لا يكفي': 'Paid with a gift card that could not cover it',
+  'دفع ببطاقة هدية غير معروفة': 'Paid with an unknown gift card',
 };

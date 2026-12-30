@@ -1,7 +1,7 @@
 import { Prisma } from '@trova/db';
 import { loginName } from '../auth/staff.js';
 import { percent } from './sql.js';
-import type { ReportDef, ReportInput, Row } from './types.js';
+import { MANY, type ReportDef, type ReportInput, type Row } from './types.js';
 
 // Reports of restaurants. Money is what posted till invoices of an order say, before tax, less
 // credit notes on their own day. Nothing is priced from the order's lines or today's menu.
@@ -558,6 +558,37 @@ const wasteReasons: ReportDef = {
   },
 };
 
+const giftCards: ReportDef = {
+  id: 'rest-gift-cards',
+  module: 'restaurant',
+  needs: [SEES],
+  period: 'range',
+  // A card is spent in any branch, so its balance belongs to the company.
+  company: true,
+  sums: ['loaded', 'spent', 'refunded', 'balance'],
+  async run(q) {
+    const day = Prisma.sql`(e.created_at AT TIME ZONE ${q.timezone})::date`;
+    const inPeriod = dates(q, day);
+    const rows = await q.tx.$queryRaw<Row[]>`
+      SELECT c.code, c.holder, c.phone,
+             round(coalesce(sum(e.amount) FILTER (WHERE e.kind = 'load' AND ${inPeriod}), 0), 2)::text
+               AS loaded,
+             round(coalesce(-sum(e.amount)
+               FILTER (WHERE e.kind IN ('redeem', 'return') AND ${inPeriod}), 0), 2)::text AS spent,
+             round(coalesce(-sum(e.amount) FILTER (WHERE e.kind = 'refund' AND ${inPeriod}), 0), 2)::text
+               AS refunded,
+             round(coalesce(sum(e.amount) FILTER (WHERE ${day} <= ${q.to}::date), 0), 2)::text AS balance
+        FROM restaurant_gift_cards c
+        JOIN restaurant_gift_card_entries e ON e.card_id = c.id
+       GROUP BY c.id, c.code, c.holder, c.phone
+      HAVING coalesce(sum(e.amount) FILTER (WHERE ${day} <= ${q.to}::date), 0) <> 0
+          OR bool_or(${inPeriod})
+       ORDER BY c.code
+       LIMIT ${MANY}`;
+    return { rows };
+  },
+};
+
 /** Delivery orders of the period with the money their posted till sales brought in. */
 const DELIVERIES = (q: ReportInput) => Prisma.sql`(
   SELECT o.id, o.zone_id, o.driver_id, o.delivered_at, o.returned_at, o.dispatched_at,
@@ -631,6 +662,7 @@ export const RESTAURANT_REPORTS: readonly ReportDef[] = [
   reservations,
   waste,
   wasteReasons,
+  giftCards,
   drivers,
   zones,
 ];

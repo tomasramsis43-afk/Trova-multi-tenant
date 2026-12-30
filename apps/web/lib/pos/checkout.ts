@@ -25,7 +25,7 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
 
 export interface CheckoutInput {
   lines: CartLine[];
-  payments?: { methodId: string; amount: string }[];
+  payments?: { methodId: string; amount: string; card?: string }[];
   order?: SaleInput['order'];
   loyalty?: SaleInput['loyalty'];
   rx?: SaleInput['rx'];

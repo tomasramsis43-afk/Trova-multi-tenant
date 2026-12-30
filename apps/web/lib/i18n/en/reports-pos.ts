@@ -82,4 +82,6 @@ export const posReports: Dictionary = {
   'المبيعات حسب الفرع والجهاز': 'Sales by branch and device',
   'مبيعات ومرتجعات كل جهاز بيع في فرعه، شاملة الضريبة.':
     'Sales and returns of each till in its branch, with tax.',
+  'رصيد البطاقة لا يكفي': 'Card balance too low',
+  'بطاقة هدية غير معروفة': 'Unknown gift card',
 };

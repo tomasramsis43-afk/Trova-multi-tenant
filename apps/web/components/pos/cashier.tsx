@@ -1159,6 +1159,15 @@ export function Cashier({
           busy={busy}
           onPay={(paid) => void confirmPay(paid)}
           onClose={closeDialog}
+          cardBalance={async (code) => {
+            const d = await store.loadDevice();
+            // Card sales still waiting on this till would change the balance.
+            await sync();
+            const found = await (call as Call)<{ balance: string }>(
+              `/v1/pos/devices/${d!.deviceId}/gift-card?code=${encodeURIComponent(code)}`,
+            );
+            return found.balance;
+          }}
         />
       ) : null}
 
