@@ -419,7 +419,7 @@ export class OpsService {
     const posted = await this.creditNotes.postOrSubmit(tx, ctx, COMPANY_SCOPE, draft.id);
     if (posted.status !== 'posted') throw new ConflictException({ code: 'APPROVAL_REQUIRED' });
     if (op.condition && op.condition !== 'good') {
-      await this.loads.setAside(tx, ctx, rep.id, draft.id);
+      await this.loads.setAside(tx, ctx, rep.id, draft.id, date.toISOString().slice(0, 10));
     }
     return { docId: draft.id, number: posted.number };
   }

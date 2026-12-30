@@ -93,13 +93,21 @@ export class LoadsService {
   }
 
   /** Moves what a credit note just put back on the van on to the damaged goods warehouse. */
-  async setAside(tx: TenantTx, ctx: Ctx, repId: string, creditNoteId: string): Promise<void> {
+  async setAside(
+    tx: TenantTx,
+    ctx: Ctx,
+    repId: string,
+    creditNoteId: string,
+    date: string,
+  ): Promise<void> {
     const rep = await this.rep(tx, repId);
     const moves = await tx.stockMove.findMany({
       where: {
         sourceType: 'sales_credit_note',
         sourceId: creditNoteId,
         warehouseId: rep.vanWarehouseId,
+        // Not the cost correction a return can bring with it, which moves no quantity.
+        kind: 'return_in',
       },
       select: { itemId: true, qty: true, lotCode: true },
       orderBy: [{ itemId: 'asc' }, { lotCode: 'asc' }],
@@ -114,9 +122,10 @@ export class LoadsService {
     await this.transfers.postNow(tx, ctx, COMPANY_SCOPE, randomUUID(), {
       fromWarehouseId: rep.vanWarehouseId,
       toWarehouseId: await this.damagedStore(tx, ctx, rep.branchId),
-      date: await companyDay(tx, ctx.tenantId),
+      // The day of the return itself, however late the phone sent it.
+      date,
       memo: rep.name,
-      lines: await this.withExpiry(tx, rep.vanWarehouseId, lines),
+      lines: await this.withExpiry(tx, lines),
     });
     await audit(tx, ctx, 'van.damaged', 'dist_rep', repId, { creditNoteId });
   }
@@ -317,7 +326,7 @@ export class LoadsService {
       toWarehouseId: to,
       date: await companyDay(tx, ctx.tenantId),
       memo: rep.name,
-      lines: await this.withExpiry(tx, from, moved),
+      lines: await this.withExpiry(tx, moved),
     };
     await this.transfers.postNow(tx, ctx, COMPANY_SCOPE, transferId, body);
     if (direction === 'unload') await audit(tx, ctx, 'van.unload', 'dist_rep', repId);
@@ -357,21 +366,26 @@ export class LoadsService {
       toWarehouseId: to.vanWarehouseId,
       date: await companyDay(tx, ctx.tenantId),
       memo: `من ${from.name} إلى ${to.name}`,
-      lines: await this.withExpiry(tx, from.vanWarehouseId, moved),
+      lines: await this.withExpiry(tx, moved),
     });
     await audit(tx, ctx, 'van.swap', 'dist_rep', repId, { toRepId });
     return transferId;
   }
 
-  /** A lot keeps its expiry date wherever it goes. */
-  private async withExpiry(tx: TenantTx, warehouseId: string, lines: LineInput[]) {
+  /**
+   * A lot keeps its expiry date wherever it goes. Read from all its moves, not from what is left:
+   * a move sent again after the lot ran out must be built the same as the first time.
+   */
+  private async withExpiry(tx: TenantTx, lines: LineInput[]) {
     const out = [];
     for (const l of lines) {
       if (!l.lotCode || l.expiryDate) {
         out.push(l);
         continue;
       }
-      const lot = (await this.lots(tx, warehouseId, l.itemId)).find((x) => x.lotCode === l.lotCode);
+      const [lot] = await tx.$queryRaw<{ expiryDate: string | null }[]>`
+        SELECT max(expiry_date)::text AS "expiryDate" FROM stock_moves
+         WHERE item_id = ${l.itemId}::uuid AND lot_code = ${l.lotCode}`;
       out.push(lot?.expiryDate ? { ...l, expiryDate: lot.expiryDate } : l);
     }
     return out;

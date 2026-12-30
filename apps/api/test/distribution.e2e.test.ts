@@ -391,6 +391,51 @@ describe("distribution: the rep's phone", () => {
     expect(theirs.items).toMatchObject([{ itemId: item, qty: '3' }]);
   });
 
+  it('answers a repeated move the same when it emptied the lot', async () => {
+    const { c, rep } = await loadedVan();
+    const other = (
+      await send(c.s, 'post', '/v1/distribution/reps', { name: 'Ali', branchId: c.branch }).expect(
+        201,
+      )
+    ).body.id as string;
+    const milk = (
+      await send(c.s, 'post', '/v1/inventory/items', {
+        sku: 'M',
+        nameAr: 'M',
+        nameEn: 'M',
+        baseUnit: 'pcs',
+        tracking: 'batch',
+      }).expect(201)
+    ).body.id as string;
+    const opening = (
+      await send(c.s, 'post', '/v1/inventory/adjustments', {
+        kind: 'opening',
+        warehouseId: c.wh,
+        date: TODAY(),
+        offsetAccountId: c.acc['3101'],
+        lines: [{ itemId: milk, qty: '2', unitCost: '5', lotCode: 'L1', expiryDate: '2030-01-01' }],
+      }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+    await send(c.s, 'post', '/v1/distribution/van-moves', {
+      id: randomUUID(),
+      repId: rep,
+      direction: 'load',
+      warehouseId: c.wh,
+      lines: [{ itemId: milk, qty: '2', lotCode: 'L1' }],
+    }).expect(200);
+    const id = randomUUID();
+    const swap = () =>
+      send(c.s, 'post', '/v1/distribution/van-swaps', {
+        id,
+        repId: rep,
+        toRepId: other,
+        lines: [{ itemId: milk, qty: '2', lotCode: 'L1' }],
+      });
+    await swap().expect(200);
+    await swap().expect(200);
+  });
+
   it('keeps what it cannot accept for a supervisor, who retries or sets it aside', async () => {
     const { c, person, item, tax, shops } = await loadedVan();
     const oversold = sale(shops[1]!, item, tax, '0', '11');
