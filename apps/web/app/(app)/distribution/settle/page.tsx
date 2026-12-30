@@ -3,12 +3,14 @@
 import { compare } from '@trova/money';
 import { useState } from 'react';
 import { DIST, useDistributionAccess, type Rep } from '../../../../components/distribution/data';
+import { SettlementPaper, type Sheet } from '../../../../components/distribution/settlement-paper';
 import { errorText, Pending, useLoad } from '../../../../components/purchases/common';
 import { Alert, Empty, Field, SelectField } from '../../../../components/ui';
 import { api } from '../../../../lib/api';
 import { tr } from '../../../../lib/i18n';
 import { DISTRIBUTION_ERRORS } from '../../../../lib/messages/distribution';
 import { typedNumber } from '../../../../lib/rep/queue';
+import { useSession } from '../../../../lib/session';
 
 interface Account {
   id: string;
@@ -35,14 +37,7 @@ interface Day {
   stock: StockLine[];
   accounts: Account[];
   offsetAccounts: Account[];
-  history: {
-    id: string;
-    date: string;
-    cashExpected: string;
-    cashReceived: string;
-    differences: { name: string; lotCode: string | null; book: string; counted: string }[];
-    note: string | null;
-  }[];
+  history: ({ id: string } & Sheet)[];
 }
 
 const keyOf = (l: StockLine) => `${l.itemId}:${l.lotCode ?? ''}`;
@@ -74,14 +69,32 @@ export default function SettlePage() {
               </option>
             ))}
           </SelectField>
-          {repId ? <RepDay key={repId} repId={repId} writable={writable} /> : null}
+          {repId ? (
+            <RepDay
+              key={repId}
+              repId={repId}
+              repName={reps.data.find((r) => r.id === repId)?.name ?? ''}
+              writable={writable}
+            />
+          ) : null}
         </>
       )}
     </>
   );
 }
 
-function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
+function RepDay({
+  repId,
+  repName,
+  writable,
+}: {
+  repId: string;
+  repName: string;
+  writable: boolean;
+}) {
+  const { me } = useSession();
+  const company = me.companies.find((c) => c.id === me.activeCompanyId);
+  const [printing, setPrinting] = useState<Sheet | null>(null);
   // Empty is today.
   const [date, setDate] = useState('');
   const load = useLoad(
@@ -147,7 +160,18 @@ function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
             {day.history.map((h) => (
               <li key={h.id} className="t-list-row">
                 <strong>{h.date}</strong> · {tr('المستلم')} {h.cashReceived} {tr('من')}{' '}
-                {h.cashExpected}
+                {h.cashExpected}{' '}
+                <button
+                  type="button"
+                  className="t-btn t-btn-ghost"
+                  onClick={() => {
+                    setPrinting(h);
+                    // The paper is drawn before the print dialog opens.
+                    setTimeout(() => window.print(), 100);
+                  }}
+                >
+                  {tr('طباعة ورقة التسوية')}
+                </button>
                 {h.note ? <span className="t-muted"> · {h.note}</span> : null}
                 {h.differences.map((d, i) => (
                   <span key={i} className="t-muted" style={{ display: 'block' }}>
@@ -159,6 +183,13 @@ function RepDay({ repId, writable }: { repId: string; writable: boolean }) {
             ))}
           </ul>
         </section>
+      ) : null}
+      {printing ? (
+        <SettlementPaper
+          company={company?.tradeName ?? company?.legalName ?? ''}
+          rep={repName}
+          sheet={printing}
+        />
       ) : null}
     </>
   );

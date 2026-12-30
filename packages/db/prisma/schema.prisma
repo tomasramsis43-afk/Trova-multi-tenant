@@ -1154,6 +1154,8 @@ model Item {
   clinicVaccines ClinicVaccine[]
   clinicImmunizations ClinicImmunization[]
 
+  distTargets DistTargetItem[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, sku])
   @@map("items")
@@ -1411,7 +1413,10 @@ model Customer {
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  distStops  DistRouteStop[]
+  distStops      DistRouteStop[]
+  distArea       DistAreaCustomer[]
+  distAssets     DistAsset[]
+  distAssetMoves DistAssetMove[]
   distVisits DistVisit[]
   maintContracts MaintContract[]
 
@@ -5495,7 +5500,8 @@ model DistRep {
   branch         Branch      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_branch_fkey")
   van            Warehouse   @relation(fields: [tenantId, vanWarehouseId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_reps_van_fkey")
 
-  loads DistLoad[]
+  loads  DistLoad[]
+  target DistTarget?
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -8330,4 +8336,87 @@ model ClinicSetUse {
   @@index([tenantId, operationId], map: "clinic_set_uses_operation_idx")
   @@index([tenantId, loadId], map: "clinic_set_uses_load_idx")
   @@map("clinic_set_uses")
+}
+
+model DistArea {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  tenantId  String             @map("tenant_id") @db.Uuid
+  name      String
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  customers DistAreaCustomer[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("dist_areas")
+}
+
+model DistAreaCustomer {
+  tenantId   String   @map("tenant_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  areaId     String   @map("area_id") @db.Uuid
+  area       DistArea @relation(fields: [tenantId, areaId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "dist_area_customers_area_fkey")
+  customer   Customer @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_area_customers_customer_fkey")
+
+  @@id([tenantId, customerId])
+  @@index([tenantId, areaId])
+  @@map("dist_area_customers")
+}
+
+model DistTarget {
+  tenantId String           @map("tenant_id") @db.Uuid
+  repId    String           @map("rep_id") @db.Uuid
+  visits   Int?
+  rep      DistRep          @relation(fields: [tenantId, repId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_targets_rep_fkey")
+  items    DistTargetItem[]
+
+  @@id([tenantId, repId])
+  @@map("dist_targets")
+}
+
+model DistTargetItem {
+  tenantId String     @map("tenant_id") @db.Uuid
+  repId    String     @map("rep_id") @db.Uuid
+  itemId   String     @map("item_id") @db.Uuid
+  qty      Decimal    @db.Decimal(20, 4)
+  target   DistTarget @relation(fields: [tenantId, repId], references: [tenantId, repId], onDelete: Cascade, onUpdate: NoAction, map: "dist_target_items_rep_fkey")
+  item     Item       @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_target_items_item_fkey")
+
+  @@id([tenantId, repId, itemId])
+  @@map("dist_target_items")
+}
+
+model DistAsset {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  tenantId    String          @map("tenant_id") @db.Uuid
+  code        String
+  kind        String
+  description String?
+  serial      String?
+  customerId  String?         @map("customer_id") @db.Uuid
+  placedOn    DateTime?       @map("placed_on") @db.Date
+  isActive    Boolean         @default(true) @map("is_active")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  customer    Customer?       @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_assets_customer_fkey")
+  moves       DistAssetMove[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, customerId])
+  @@map("dist_assets")
+}
+
+model DistAssetMove {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  assetId    String    @map("asset_id") @db.Uuid
+  customerId String?   @map("customer_id") @db.Uuid
+  date       DateTime  @db.Date
+  note       String?
+  createdBy  String    @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  asset      DistAsset @relation(fields: [tenantId, assetId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "dist_asset_moves_asset_fkey")
+  customer   Customer? @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "dist_asset_moves_customer_fkey")
+
+  @@index([tenantId, assetId])
+  @@map("dist_asset_moves")
 }

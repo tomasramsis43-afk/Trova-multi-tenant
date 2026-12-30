@@ -707,3 +707,76 @@ describe('commissions', () => {
     expect(Number(next.figures.earlierSales)).toBe(30);
   });
 });
+
+describe('distribution: in the field', () => {
+  const month = () => TODAY().slice(0, 7);
+
+  it('keeps areas and tells what was covered in them', async () => {
+    const { c, person, shops } = await setup();
+    const area = (await send(c.s, 'post', '/v1/distribution/areas', { name: 'North' }).expect(201))
+      .body.id as string;
+    await send(c.s, 'post', '/v1/distribution/areas', { name: 'North' }).expect(409);
+    await send(c.s, 'put', `/v1/distribution/areas/${area}/customers`, {
+      customerIds: [shops[0], shops[2]],
+    }).expect(200);
+    await send(person, 'post', '/v1/distribution/visits', {
+      customerId: shops[0],
+      outcome: 'visited',
+    }).expect(201);
+    const report = (await get(c.s, `/v1/distribution/coverage?month=${month()}`).expect(200)).body;
+    expect(report.areas).toEqual([
+      { id: area, name: 'North', customers: 2, onRoute: 1, visited: 1, bought: 0 },
+      { id: null, name: null, customers: 1, onRoute: 1, visited: 0, bought: 0 },
+    ]);
+    expect(report.uncovered.map((x: { id: string }) => x.id)).toEqual([shops[2]]);
+    await send(person, 'post', '/v1/distribution/areas', { name: 'x' }).expect(403);
+    const other = await ownerOf(`field${++seq}@example.com`, 'Field Co');
+    await get(other.s, `/v1/distribution/areas/${area}/customers`).expect(404);
+    await send(c.s, 'delete', `/v1/distribution/areas/${area}`).expect(200);
+  });
+
+  it('measures visit and item targets against what was done', async () => {
+    const { c, person, rep, item, tax, shops } = await loadedVan();
+    await send(c.s, 'put', `/v1/distribution/reps/${rep}/target`, {
+      visits: 20,
+      items: [{ itemId: item, qty: '50' }],
+    }).expect(200);
+    await push(person, {
+      id: randomUUID(),
+      at: new Date().toISOString(),
+      customerId: shops[1],
+      kind: 'sale',
+      lines: [{ itemId: item, qty: '3', unitPrice: '10', taxCodeId: tax }],
+      total: '34.5',
+      paid: '0',
+    });
+    const got = (await get(c.s, `/v1/distribution/targets?month=${month()}`).expect(200)).body;
+    expect(got.reps).toMatchObject([
+      { visits: { target: 20, done: 1 }, items: [{ itemId: item, target: '50', sold: '3' }] },
+    ]);
+    await send(person, 'put', `/v1/distribution/reps/${rep}/target`, {
+      visits: 1,
+      items: [],
+    }).expect(403);
+  });
+
+  it('places the company fridges at customers and keeps their history', async () => {
+    const { c, person, shops } = await setup();
+    const asset = (
+      await send(c.s, 'post', '/v1/distribution/assets', { code: 'F1', kind: 'fridge' }).expect(201)
+    ).body.id as string;
+    await send(c.s, 'post', '/v1/distribution/assets', { code: 'F1', kind: 'stand' }).expect(409);
+    const move = (body: object) => send(c.s, 'post', `/v1/distribution/assets/${asset}/move`, body);
+    await move({ customerId: shops[0] }).expect(200);
+    await move({ customerId: shops[0] }).expect(409);
+    const phone = (await get(person, '/v1/distribution/phone').expect(200)).body;
+    expect(phone.customers.find((x: { id: string }) => x.id === shops[0]).assets).toMatchObject([
+      { code: 'F1', kind: 'fridge' },
+    ]);
+    await move({ customerId: null, retire: true }).expect(200);
+    await move({ customerId: shops[1] }).expect(409);
+    const list = (await get(c.s, '/v1/distribution/assets').expect(200)).body;
+    expect(list[0]).toMatchObject({ isActive: false, customer: null });
+    expect(list[0].moves).toHaveLength(2);
+  });
+});

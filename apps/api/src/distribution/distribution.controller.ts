@@ -369,7 +369,11 @@ export class DistributionController {
   }
 
   @Get('items')
-  @RequireAnyPermission('distribution.route.work', 'distribution.load.manage')
+  @RequireAnyPermission(
+    'distribution.route.work',
+    'distribution.load.manage',
+    'distribution.setup.manage',
+  )
   items(@Req() req: AuthzRequest, @Query(new ZodPipe(ItemsQuery)) q: z.infer<typeof ItemsQuery>) {
     return this.inTenant(req, (tx) => this.loads.items(tx, q.q));
   }

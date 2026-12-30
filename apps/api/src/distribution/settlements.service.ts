@@ -38,6 +38,19 @@ export interface Difference {
   counted: string;
 }
 
+/** The day's figures as saved with a settlement, without the request kept beside them. */
+function figuresOf(summary: unknown) {
+  const s = summary as Record<string, string | number>;
+  return {
+    planned: s.planned ?? 0,
+    visited: s.visited ?? 0,
+    salesCount: s.salesCount ?? 0,
+    salesTotal: s.salesTotal ?? '0',
+    returnsTotal: s.returnsTotal ?? '0',
+    collected: s.collected ?? '0',
+  };
+}
+
 /** The end of a rep's day: what they did, the cash they hand over and what is left on the van. */
 @Injectable()
 export class SettlementsService {
@@ -163,6 +176,7 @@ export class SettlementsService {
         cashReceived: s.cashReceived.toFixed(),
         differences: s.differences as unknown as Difference[],
         note: s.note,
+        figures: figuresOf(s.summary),
       })),
     };
   }

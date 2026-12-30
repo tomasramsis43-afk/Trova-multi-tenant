@@ -3,7 +3,7 @@
 import { add, compare, offerDiscounts, offersRunning, type Offer } from '@trova/money';
 import { useState } from 'react';
 import { tr } from '../../lib/i18n';
-import { NO_SALE_REASONS } from '../../lib/messages/distribution';
+import { ASSET_KINDS, NO_SALE_REASONS } from '../../lib/messages/distribution';
 import { priceSale } from '../../lib/pos/sale';
 import { typedNumber, type Op, type Outcome, type Shop, type VanItem } from '../../lib/rep/queue';
 import { OUTCOME } from '../distribution/data';
@@ -65,6 +65,14 @@ export function ShopScreen({
       <p className="t-muted">
         {tr('عليه')}: {shop.balance} {currency}
       </p>
+      {shop.assets?.length ? (
+        <p className="t-muted">
+          {tr('أصول الشركة عنده')}:{' '}
+          {shop.assets
+            .map((a) => `${tr(ASSET_KINDS[a.kind]!)} ${a.code} ${a.description ?? ''}`.trim())
+            .join(' · ')}
+        </p>
+      ) : null}
       <div className="t-row" role="tablist">
         {TABS.map(([key, label]) => (
           <button

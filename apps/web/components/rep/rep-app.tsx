@@ -21,6 +21,7 @@ import {
 import { OUTCOME } from '../distribution/data';
 import { errorText, StatusBadge } from '../purchases/common';
 import { Alert, Empty, Loading } from '../ui';
+import { ReceiptPaper, receiptOf, type Receipt } from './receipt';
 import { ShopScreen } from './shop-screen';
 
 type State = 'loading' | 'ready' | 'signed-out' | 'problem';
@@ -33,6 +34,7 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
   const [offlineNow, setOfflineNow] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -117,6 +119,8 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
     setProblem(null);
     setQueue(savedQueue(snapshot.rep.id));
     setDone(message);
+    const at = shown.customers.find((c) => c.id === op.customerId);
+    setReceipt(at ? receiptOf(op, shown, at, shown.items) : null);
     // Only this shop's screen: a slow location may answer after the rep moved on.
     setOpen((now) => (now === op.customerId ? null : now));
     void refresh();
@@ -141,6 +145,14 @@ export function RepApp({ call = api as Call }: { call?: Call }) {
         {waiting ? <Alert tone="info" title={`${tr('في انتظار الإرسال')}: ${waiting}`} /> : null}
         {problem ? <Alert tone="bad" title={problem} /> : null}
         {done ? <Alert tone="info" title={done} /> : null}
+        {done && receipt ? (
+          <>
+            <button type="button" className="t-btn" onClick={() => window.print()}>
+              {tr('طباعة الإيصال')}
+            </button>
+            <ReceiptPaper receipt={receipt} />
+          </>
+        ) : null}
 
         {refused.length ? (
           <section className="t-panel rep-panel">
