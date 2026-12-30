@@ -160,7 +160,8 @@ export class OwnersService {
     const feeOf = (c: (typeof all)[number]) =>
       round(div(mul(c.amount.toFixed(), c.feePercent.toFixed()), '100', 6), decimals);
     const charge = all.filter(
-      (c) => !c.reversedAt && !c.feeMoveId && c.date <= upTo && compare(feeOf(c), '0') > 0,
+      // A refund's fee is negative and nets off the others.
+      (c) => !c.reversedAt && !c.feeMoveId && c.date <= upTo && compare(feeOf(c), '0') !== 0,
     );
     const returnable = all.filter((c) => c.reversedAt && c.feeMoveId && !c.feeReturnedMoveId);
     // A fee already credited in Sales has been given back there.

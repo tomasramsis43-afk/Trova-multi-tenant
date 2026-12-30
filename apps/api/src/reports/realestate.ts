@@ -43,7 +43,7 @@ const RENT_DUES = (q: ReportInput) => Prisma.sql`(
     FROM installments i
     JOIN re_leases l ON l.tenant_id = i.tenant_id AND l.id = i.source_id
     LEFT JOIN LATERAL (
-      SELECT greatest(i.amount - coalesce(n.total, 0), o.open) AS amount, o.open
+      SELECT greatest(least(i.amount, d.total - coalesce(n.total, 0)), o.open) AS amount, o.open
         FROM sales_invoices d
         LEFT JOIN ${CREDITS} n ON true
         LEFT JOIN ${RECEIVED} r ON true
@@ -61,7 +61,7 @@ const RENT_DUES = (q: ReportInput) => Prisma.sql`(
     ) m ON true
    WHERE i.source = 'lease' AND NOT i.cancelled AND ${q.inBranch(Prisma.sql`i.branch_id`)}
      -- Time after a contract ended that nothing was billed or collected for is not owed.
-     AND NOT (l.status = 'ended' AND i.period_from > l.ended_on AND b.open IS NULL
+     AND NOT (l.status = 'ended' AND coalesce(i.period_from > l.ended_on, false) AND b.open IS NULL
               AND coalesce(m.paid, 0) = 0)
 )`;
 
@@ -103,7 +103,7 @@ const UNITS = (q: ReportInput) => Prisma.sql`(
              min(x.start_date) FILTER (WHERE x.start_date > ${q.today}::date
                                          AND x.last >= x.start_date) AS next_start
         FROM (SELECT start_date, coalesce(ended_on, end_date) AS last FROM re_leases
-               WHERE tenant_id = u.tenant_id AND unit_id = u.id) x
+               WHERE tenant_id = u.tenant_id AND unit_id = u.id AND status <> 'cancelled') x
     ) l ON true
     LEFT JOIN LATERAL (
       SELECT bool_or(${LIVE}) AS sold, max(n.last) FILTER (WHERE NOT (${LIVE})) AS freed
@@ -164,8 +164,9 @@ const rentRoll: ReportDef = {
       SELECT x.id::text AS id, x.number, c.name_ar AS tenant, c.phone, p.name AS property,
              u.code AS unit, to_char(x.start_date, 'YYYY-MM-DD') AS start,
              to_char(coalesce(x.ended_on, x.end_date), 'YYYY-MM-DD') AS "end",
-             x.frequency_months AS months, round(i.amount, 2)::text AS amount,
-             round(i.amount * 12 / x.frequency_months, 2)::text AS annual,
+             x.frequency_months AS months, round(CASE WHEN x.status = 'ended' THEN x.amount ELSE i.amount END, 2)::text AS amount,
+             round(CASE WHEN x.status = 'ended' THEN x.amount ELSE i.amount END * 12
+                   / x.frequency_months, 2)::text AS annual,
              round(coalesce(h.held, 0), 2)::text AS deposit
         FROM re_leases x
         ${PLACE}
@@ -178,10 +179,10 @@ const rentRoll: ReportDef = {
            ORDER BY period_from DESC LIMIT 1
         ) i ON true
         LEFT JOIN LATERAL (
-          SELECT sum(CASE WHEN kind = 'receive' THEN amount ELSE -amount END) AS held
+          SELECT sum(CASE WHEN kind IN ('receive', 'carry_in') THEN amount ELSE -amount END) AS held
             FROM re_deposit_moves WHERE tenant_id = x.tenant_id AND lease_id = x.id
         ) h ON true
-       WHERE x.start_date <= ${q.today}::date
+       WHERE x.status <> 'cancelled' AND x.start_date <= ${q.today}::date
          AND coalesce(x.ended_on, x.end_date) >= ${q.today}::date
          AND ${q.inBranch(Prisma.sql`x.branch_id`)}
        ORDER BY p.name, u.code, x.number
@@ -237,14 +238,14 @@ const expiring: ReportDef = {
              CASE WHEN x.status = 'ended' THEN 'closed'
                   WHEN x.end_date < ${q.today}::date THEN 'expired' ELSE 'running' END AS state,
              (SELECT to_char(min(n.start_date), 'YYYY-MM-DD') FROM re_leases n
-               WHERE n.tenant_id = x.tenant_id AND n.unit_id = x.unit_id
+               WHERE n.tenant_id = x.tenant_id AND n.unit_id = x.unit_id AND n.status <> 'cancelled'
                  AND n.start_date > x.start_date) AS next,
              round(coalesce(late.overdue, 0), 2)::text AS overdue
         FROM re_leases x
         ${PLACE}
         ${BUYER}
         LEFT JOIN late ON late.source_id = x.id
-       WHERE ${dates(q, Prisma.sql`coalesce(x.ended_on, x.end_date)`)}
+       WHERE x.status <> 'cancelled' AND ${dates(q, Prisma.sql`coalesce(x.ended_on, x.end_date)`)}
          AND ${q.inBranch(Prisma.sql`x.branch_id`)}
        ORDER BY coalesce(x.ended_on, x.end_date), x.number
        LIMIT ${MANY + 1}::int`;
@@ -342,7 +343,8 @@ const MONEY = (q: ReportInput) => Prisma.sql`(
     ) rent ON true
    WHERE (s.id IS NOT NULL OR rent.found) AND ${dates(q, Prisma.sql`m.date`)} AND ${q.inBranch(Prisma.sql`m.branch_id`)}
   UNION ALL
-  SELECT c.date, c.account_id, 'owner_rent', c.id, c.amount, 1
+  SELECT c.date, c.account_id, 'owner_rent', c.id, c.amount,
+         CASE WHEN c.amount < 0 THEN -1 ELSE 1 END
     FROM re_collections c
    WHERE ${dates(q, Prisma.sql`c.date`)} AND ${q.inBranch(Prisma.sql`c.branch_id`)}
   UNION ALL
@@ -380,9 +382,9 @@ const deposits: ReportDef = {
   needs: [SEES, NAMES],
   period: 'range',
   most: MANY,
-  sums: ['opening', 'received', 'refunded', 'deducted', 'closing'],
+  sums: ['opening', 'received', 'refunded', 'deducted', 'carried', 'closing'],
   async run(q) {
-    const held = Prisma.sql`CASE WHEN m.kind = 'receive' THEN m.amount ELSE -m.amount END`;
+    const held = Prisma.sql`CASE WHEN m.kind IN ('receive', 'carry_in') THEN m.amount ELSE -m.amount END`;
     const moved = (kind: string) =>
       Prisma.sql`coalesce(sum(m.amount) FILTER (WHERE m.kind = ${kind}
         AND m.date >= ${q.from}::date), 0)`;
@@ -390,12 +392,14 @@ const deposits: ReportDef = {
       SELECT x.id::text AS id, x.number, c.name_ar AS tenant, p.name AS property, u.code AS unit,
              round(h.opening, 2)::text AS opening, round(h.received, 2)::text AS received,
              round(h.refunded, 2)::text AS refunded, round(h.deducted, 2)::text AS deducted,
-             round(h.opening + h.received - h.refunded - h.deducted, 2)::text AS closing
+             round(h.carried, 2)::text AS carried,
+             round(h.opening + h.received - h.refunded - h.deducted + h.carried, 2)::text AS closing
         FROM (
           SELECT m.lease_id,
                  coalesce(sum(${held}) FILTER (WHERE m.date < ${q.from}::date), 0) AS opening,
                  ${moved('receive')} AS received, ${moved('refund')} AS refunded,
-                 ${moved('deduct')} AS deducted, bool_or(m.date >= ${q.from}::date) AS moved
+                 ${moved('deduct')} AS deducted,
+                 ${moved('carry_in')} - ${moved('carry_out')} AS carried, bool_or(m.date >= ${q.from}::date) AS moved
             FROM re_deposit_moves m
            WHERE m.date <= ${q.to}::date AND ${q.inBranch(Prisma.sql`m.branch_id`)}
            GROUP BY m.lease_id

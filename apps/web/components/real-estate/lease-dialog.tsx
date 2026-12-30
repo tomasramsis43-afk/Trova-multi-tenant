@@ -11,19 +11,26 @@ import { QuickCustomer } from '../journey/quick-customer';
 import { DialogButtons } from '../purchases/common';
 import type { Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { FREQUENCIES, RE, type Options, type Property, type Unit } from './data';
+import { FREQUENCIES, RE, type Lease, type Options, type Property, type Unit } from './data';
 import { money, useSave } from './dialogs';
+
+const dayAfter = (date: string) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
 export function LeaseDialog({
   property,
   unit,
+  renewOf,
   customers,
   options,
   onClose,
   onSaved,
 }: {
-  property: Property;
-  unit: Unit;
+  /** For a new contract. */
+  property?: Property;
+  unit?: Unit;
+  /** For the next contract of one that is ending: the same unit and tenant. */
+  renewOf?: Lease;
   customers: Customer[];
   options: Options;
   onClose: () => void;
@@ -33,19 +40,27 @@ export function LeaseDialog({
   const [added, setAdded] = useState<Customer[]>([]);
   const [quick, setQuick] = useState(false);
   const [customerId, setCustomer] = useState('');
-  const [startDate, setStart] = useState(today());
+  const [startDate, setStart] = useState(renewOf ? dayAfter(renewOf.endDate) : today());
   const [months, setMonths] = useState('12');
-  const [frequency, setFrequency] = useState('3');
-  const [amount, setAmount] = useState(unit.defaultRent ?? '');
-  const [raise, setRaise] = useState('0');
-  const [deposit, setDeposit] = useState('');
+  const [frequency, setFrequency] = useState(String(renewOf?.frequencyMonths ?? 3));
+  const [amount, setAmount] = useState(
+    renewOf?.installments.filter((r) => !r.cancelled && r.periodFrom).at(-1)?.amount ??
+      unit?.defaultRent ??
+      '',
+  );
+  const [raise, setRaise] = useState(renewOf?.escalationPercent ?? '0');
+  const [deposit, setDeposit] = useState(renewOf?.deposit ?? '');
   const exempt = options.taxCodes.find((t) => Number(t.rate) === 0);
   const taxed = options.taxCodes.find((t) => Number(t.rate) > 0);
   // Homes are usually exempt and commercial units taxed; the user decides.
   const [taxCodeId, setTax] = useState(
-    (unit.kind === 'commercial' ? taxed : exempt)?.id ?? options.taxCodes[0]?.id ?? '',
+    options.taxCodes.find((t) => t.id === renewOf?.taxCodeId)?.id ??
+      (unit?.kind === 'commercial' ? taxed : exempt)?.id ??
+      options.taxCodes[0]?.id ??
+      '',
   );
   const [externalNo, setExternal] = useState('');
+  const [notes, setNotes] = useState(renewOf?.notes ?? '');
   const { busy, error, save } = useSave(onSaved);
   const value = latin(amount);
   const held = latin(deposit);
@@ -53,7 +68,7 @@ export function LeaseDialog({
   const percent = latin(raise);
   const all = [...customers, ...added];
   const valid =
-    customerId !== '' &&
+    (renewOf || customerId !== '') &&
     /^\d{1,3}$/.test(length) &&
     Number(length) > 0 &&
     Number(length) % Number(frequency) === 0 &&
@@ -65,11 +80,11 @@ export function LeaseDialog({
 
   const submit = () =>
     save(() =>
-      api(`${RE}/leases`, {
+      api(renewOf ? `${RE}/leases/${renewOf.id}/renew` : `${RE}/leases`, {
         method: 'POST',
         body: {
-          unitId: unit.id,
-          customerId,
+          ...(renewOf ? {} : { unitId: unit!.id, customerId }),
+          notes: notes.trim() || null,
           startDate,
           months: Number(length),
           frequencyMonths: Number(frequency),
@@ -84,14 +99,22 @@ export function LeaseDialog({
 
   return (
     <Dialog
-      title={tr('عقد إيجار {unit}', { unit: `${property.name} - ${unit.code}` })}
+      title={
+        renewOf
+          ? tr('تجديد عقد {unit}', { unit: `${renewOf.property} - ${renewOf.unit}` })
+          : tr('عقد إيجار {unit}', { unit: `${property!.name} - ${unit!.code}` })
+      }
       onClose={onClose}
       footer={
         <DialogButtons onClose={onClose} onSave={() => void submit()} disabled={busy || !valid} />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      {quick ? (
+      {renewOf ? (
+        <p>
+          {tr('المستأجر')}: {renewOf.tenant}
+        </p>
+      ) : quick ? (
         <QuickCustomer
           onCreated={(c) => {
             setAdded((a) => [...a, c]);
@@ -177,6 +200,12 @@ export function LeaseDialog({
         label={tr('رقم العقد في إيجار (اختياري)')}
         value={externalNo}
         onChange={(e) => setExternal(e.target.value)}
+      />
+      <Field
+        label={tr('شروط خاصة بالعقد (اختياري)')}
+        value={notes}
+        maxLength={500}
+        onChange={(e) => setNotes(e.target.value)}
       />
     </Dialog>
   );

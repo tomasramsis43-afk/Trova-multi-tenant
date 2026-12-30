@@ -9,9 +9,15 @@ import {
   type Lease,
   type Options,
 } from '../../../../../components/real-estate/data';
-import { useSave } from '../../../../../components/real-estate/dialogs';
+import { money, useSave } from '../../../../../components/real-estate/dialogs';
+import { latin } from '../../../../../components/inventory/common';
+import {
+  LeaseEditDialog,
+  RepriceDialog,
+} from '../../../../../components/real-estate/lease-changes';
+import { LeaseDialog } from '../../../../../components/real-estate/lease-dialog';
 import { DialogButtons, Pending, useLoad } from '../../../../../components/purchases/common';
-import { Alert, Dialog, Field } from '../../../../../components/ui';
+import { Alert, Dialog, Field, SelectField } from '../../../../../components/ui';
 import { api } from '../../../../../lib/api';
 import { formatAmount, formatDate } from '../../../../../lib/format';
 import { tr } from '../../../../../lib/i18n';
@@ -24,21 +30,48 @@ type Open =
   | { kind: 'collect'; row: Installment }
   | { kind: 'deposit'; move: 'receive' | 'refund' | 'deduct' }
   | { kind: 'end' }
+  | { kind: 'cancel' }
+  | { kind: 'renew' }
+  | { kind: 'edit' }
+  | { kind: 'reprice' }
   | null;
 
 const left = (r: Installment) => (Number(r.amount) - Number(r.paid)).toFixed(2);
 
+interface Preview {
+  dropped: number;
+  ahead: number;
+  relieved: string;
+  creditedOnInvoices: string;
+  returnedFromCollections: string;
+  depositHeld: string;
+}
+
+/** Ending early, with what it does to the money shown before it is done. */
 function EndDialog({
   id,
+  accounts,
   onClose,
   onSaved,
 }: {
   id: string;
+  accounts: Options['branches'][number]['accounts'];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const [date, setDate] = useState(today());
+  const [prorate, setProrate] = useState(true);
+  const [fee, setFee] = useState('');
+  const [refundFrom, setRefundFrom] = useState(accounts[0]?.id ?? '');
   const { busy, error, save } = useSave(onSaved);
+  const charge = latin(fee);
+  const preview = useLoad(
+    () => api<Preview>(`${RE}/leases/${id}/end-preview?date=${date}&prorate=${prorate}`),
+    `${date}-${prorate}`,
+    REAL_ESTATE_ERRORS,
+  );
+  const p = preview.data;
+  const refunds = Number(p?.returnedFromCollections ?? 0) > 0;
   return (
     <Dialog
       title={tr('إنهاء العقد')}
@@ -47,21 +80,87 @@ function EndDialog({
         <DialogButtons
           onClose={onClose}
           onSave={() =>
-            void save(() => api(`${RE}/leases/${id}/end`, { method: 'POST', body: { date } }))
+            void save(() =>
+              api(`${RE}/leases/${id}/end`, {
+                method: 'POST',
+                body: {
+                  date,
+                  prorate,
+                  ...(Number(charge) > 0 ? { fee: charge } : {}),
+                  ...(refunds ? { refundAccountId: refundFrom } : {}),
+                },
+              }),
+            )
           }
-          disabled={busy || !date}
+          disabled={busy || !date || !money(charge) || !p || (refunds && !refundFrom)}
           label={tr('إنهاء العقد')}
         />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <p>{tr('ستُلغى الأقساط التي لم تبدأ فترتها ولم يُحصَّل منها شيء.')}</p>
       <Field
         label={tr('تاريخ الإنهاء')}
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
       />
+      <label className="t-check">
+        <input type="checkbox" checked={prorate} onChange={(e) => setProrate(e.target.checked)} />
+        {tr('محاسبة الفترة الحالية على الأيام المستخدمة فقط')}
+      </label>
+      <Field
+        label={tr('غرامة الإنهاء المبكر شاملة الضريبة (اختياري)')}
+        inputMode="decimal"
+        value={fee}
+        onChange={(e) => setFee(e.target.value)}
+      />
+      {preview.error ? <Alert tone="bad" title={preview.error} /> : null}
+      {p ? (
+        <ul className="t-rows">
+          <li>
+            {tr('يسقط عن المستأجر {amount}', { amount: formatAmount(p.relieved) })}
+            {p.dropped ? ` · ${tr('أقساط ملغاة: {n}', { n: p.dropped })}` : ''}
+          </li>
+          {Number(p.creditedOnInvoices) > 0 ? (
+            <li>
+              {tr('يصدر إشعار دائن على الفواتير بمبلغ {amount}', {
+                amount: formatAmount(p.creditedOnInvoices),
+              })}{' '}
+              {tr('وما دُفع منه زيادة يبقى رصيدًا للمستأجر يُرد من المبيعات.')}
+            </li>
+          ) : null}
+          {Number(p.returnedFromCollections) > 0 ? (
+            <li>
+              {tr('يُرد للمستأجر من التحصيل {amount}', {
+                amount: formatAmount(p.returnedFromCollections),
+              })}
+            </li>
+          ) : null}
+          {p.ahead ? (
+            <li>{tr('أقساط مفوترة أو محصلة مقدمًا تبقى كما هي: {n}', { n: p.ahead })}</li>
+          ) : null}
+          {Number(p.depositHeld) > 0 ? (
+            <li>
+              {tr('مبلغ الضمان المحفوظ {amount}؛ ردّه أو اخصم منه من صفحة العقد.', {
+                amount: formatAmount(p.depositHeld),
+              })}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
+      {refunds ? (
+        <SelectField
+          label={tr('يُصرف المبلغ المردود من')}
+          value={refundFrom}
+          onChange={(e) => setRefundFrom(e.target.value)}
+        >
+          {accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.code} {a.nameAr}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
     </Dialog>
   );
 }
@@ -76,7 +175,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
   const data = useLoad(
     async () => ({
       lease: await api<Lease>(`${RE}/leases/${id}`),
-      options: collect ? await api<Options>(`${RE}/options`) : null,
+      options: collect || manage ? await api<Options>(`${RE}/options`) : null,
     }),
     id,
     REAL_ESTATE_ERRORS,
@@ -100,7 +199,46 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
           <Link href="/realestate/leases" className="t-btn t-btn-ghost">
             {tr('العقود')}
           </Link>
+          <Link href={`/realestate/leases/${l.id}/contract`} className="t-btn t-btn-ghost">
+            {tr('طباعة العقد')}
+          </Link>
+          {manage && !l.renewal && l.status !== 'cancelled' ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setOpen({ kind: 'renew' })}
+            >
+              {tr('تجديد العقد')}
+            </button>
+          ) : null}
           {manage && l.status === 'active' ? (
+            <>
+              <button
+                type="button"
+                className="t-btn t-btn-ghost"
+                onClick={() => setOpen({ kind: 'edit' })}
+              >
+                {tr('تعديل')}
+              </button>
+              <button
+                type="button"
+                className="t-btn t-btn-ghost"
+                onClick={() => setOpen({ kind: 'reprice' })}
+              >
+                {tr('تغيير قيمة الإيجار')}
+              </button>
+            </>
+          ) : null}
+          {manage && l.status === 'active' && l.startDate > today() ? (
+            <button
+              type="button"
+              className="t-btn t-btn-ghost"
+              onClick={() => setOpen({ kind: 'cancel' })}
+            >
+              {tr('إلغاء العقد')}
+            </button>
+          ) : null}
+          {manage && l.status === 'active' && l.startDate <= today() ? (
             <button
               type="button"
               className="t-btn t-btn-secondary"
@@ -127,12 +265,29 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
         </p>
         <p className="t-num">
           {formatDate(l.startDate)} {tr('إلى')} {formatDate(l.endDate)}
+          {l.status === 'cancelled' ? ` · ${tr('ملغي')}` : ''}
           {l.status === 'ended' && l.endedOn
             ? ` · ${tr('انتهى {date}', { date: formatDate(l.endedOn) })}`
             : ''}
           {l.externalNo ? ` · ${tr('رقم إيجار')} ${l.externalNo}` : ''}
         </p>
         {l.managed ? <p>{tr('يُحصَّل الإيجار لحساب مالك العقار.')}</p> : null}
+        {l.renewedFrom ? (
+          <p>
+            {tr('تجديد للعقد')}{' '}
+            <Link href={`/realestate/leases/${l.renewedFrom.id}`} dir="ltr">
+              {l.renewedFrom.number}
+            </Link>
+          </p>
+        ) : null}
+        {l.renewal ? (
+          <p>
+            {tr('جُدِّد بالعقد')}{' '}
+            <Link href={`/realestate/leases/${l.renewal.id}`} dir="ltr">
+              {l.renewal.number}
+            </Link>
+          </p>
+        ) : null}
         {Number(l.deposit) > 0 ? (
           <div className="t-row">
             <span>
@@ -143,7 +298,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
             </span>
             {collect && options ? (
               <>
-                {l.status === 'active' && held < Number(l.deposit) ? (
+                {l.status === 'active' && !l.renewal && held < Number(l.deposit) ? (
                   <button
                     type="button"
                     className="t-btn t-btn-secondary t-btn-sm"
@@ -191,7 +346,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
               {l.installments.map((r) => (
                 <tr key={r.id}>
                   <td data-label={tr('القسط')} className="c-title t-num">
-                    {r.seq}
+                    {r.note ?? r.seq}
                   </td>
                   <td data-label={tr('الاستحقاق')} className="t-num">
                     {formatDate(r.dueDate)}
@@ -240,9 +395,22 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
                         ) : null}
                       </>
                     ) : null}
+                    {r.collections
+                      .filter((c) => l.managed && !c.reversed)
+                      .map((c) => (
+                        <Link
+                          key={`receipt-${c.id}`}
+                          href={`/realestate/leases/${l.id}/receipts/${c.id}`}
+                          className="t-btn t-btn-ghost t-btn-sm"
+                        >
+                          {Number(c.amount) < 0
+                            ? tr('إيصال رد {amount}', { amount: formatAmount(c.amount.slice(1)) })
+                            : tr('إيصال {amount}', { amount: formatAmount(c.amount) })}
+                        </Link>
+                      ))}
                     {collect
                       ? r.collections
-                          .filter((c) => !c.reversed)
+                          .filter((c) => !c.reversed && Number(c.amount) > 0)
                           .map((c) => (
                             <button
                               type="button"
@@ -268,7 +436,11 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
       </section>
       {open?.kind === 'collect' && options ? (
         <MoneyDialog
-          title={tr('تحصيل القسط {n}', { n: open.row.seq })}
+          title={
+            open.row.note
+              ? tr('تحصيل: {title}', { title: open.row.note })
+              : tr('تحصيل القسط {n}', { n: open.row.seq })
+          }
           branchId={l.branchId}
           options={options}
           initial={left(open.row)}
@@ -296,8 +468,55 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
           onSaved={saved}
         />
       ) : null}
+      {open?.kind === 'renew' && options ? (
+        <LeaseDialog
+          renewOf={l}
+          customers={[]}
+          options={options}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.kind === 'edit' && options ? (
+        <LeaseEditDialog
+          lease={l}
+          options={options}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
+      ) : null}
+      {open?.kind === 'reprice' ? (
+        <RepriceDialog lease={l} onClose={() => setOpen(null)} onSaved={saved} />
+      ) : null}
+      {open?.kind === 'cancel' ? (
+        <Dialog
+          title={tr('إلغاء العقد')}
+          onClose={() => setOpen(null)}
+          footer={
+            <DialogButtons
+              onClose={() => setOpen(null)}
+              disabled={act.busy}
+              label={tr('إلغاء العقد')}
+              onSave={() =>
+                void act.save(async () => {
+                  await api(`${RE}/leases/${l.id}/cancel`, { method: 'POST' });
+                  setOpen(null);
+                })
+              }
+            />
+          }
+        >
+          {act.error ? <Alert tone="bad" title={act.error} /> : null}
+          <p>{tr('يُلغى العقد قبل بدايته، ويعود مبلغ الضمان المنقول إليه إلى العقد السابق.')}</p>
+        </Dialog>
+      ) : null}
       {open?.kind === 'end' ? (
-        <EndDialog id={l.id} onClose={() => setOpen(null)} onSaved={saved} />
+        <EndDialog
+          id={l.id}
+          accounts={options?.branches.find((b) => b.id === l.branchId)?.accounts ?? []}
+          onClose={() => setOpen(null)}
+          onSaved={saved}
+        />
       ) : null}
     </>
   );

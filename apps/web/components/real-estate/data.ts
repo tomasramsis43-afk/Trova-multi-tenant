@@ -49,11 +49,59 @@ export interface LeaseRow {
   endDate: string;
   amount: string;
   frequencyMonths: number;
-  status: 'active' | 'ended';
+  status: 'active' | 'ended' | 'cancelled';
 }
+export interface UnitRequest {
+  id: string;
+  branchId: string;
+  title: string;
+  details: string | null;
+  status: 'open' | 'done' | 'cancelled';
+  reportedOn: string;
+  closedOn: string | null;
+  cost: string | null;
+  recharged: boolean;
+  unit: string;
+  property: string;
+  managed: boolean;
+  tenant: string | null;
+  /** Its tenant's contract still runs, so a part of the cost may be asked of them. */
+  chargeable: boolean;
+}
+
+export interface BillShare {
+  unit: string;
+  tenant: string | null;
+  amount: string;
+  charged: boolean;
+}
+
+export interface Bill {
+  id: string;
+  branchId: string;
+  property: string;
+  managed: boolean;
+  kind: keyof typeof BILL_KINDS;
+  note: string | null;
+  date: string;
+  dueDate: string;
+  total: string;
+  paid: 'owner' | 'company' | null;
+  cancelled: boolean;
+  shares: BillShare[];
+}
+
+export const BILL_KINDS = {
+  water: 'مياه',
+  electricity: 'كهرباء',
+  service: 'خدمات مشتركة',
+} as const;
+
 export interface Installment {
   id: string;
   seq: number;
+  /** What a charge beside the rent is for. */
+  note: string | null;
   dueDate: string;
   periodFrom: string | null;
   periodTo: string | null;
@@ -61,7 +109,14 @@ export interface Installment {
   paid: string;
   invoiceId: string | null;
   cancelled: boolean;
-  collections: { id: string; date: string; amount: string; reversed: boolean }[];
+  collections: {
+    id: string;
+    date: string;
+    amount: string;
+    number: string | null;
+    account: string;
+    reversed: boolean;
+  }[];
 }
 export interface Lease extends LeaseRow {
   branchId: string;
@@ -73,6 +128,15 @@ export interface Lease extends LeaseRow {
   notes: string | null;
   endedOn: string | null;
   managed: boolean;
+  owner: string | null;
+  taxCodeId: string;
+  tenantVat: string | null;
+  address: string | null;
+  unitKind: Unit['kind'];
+  floor: string | null;
+  area: string | null;
+  renewal: { id: string; number: string } | null;
+  renewedFrom: { id: string; number: string } | null;
   installments: Installment[];
 }
 export interface DueRow {
@@ -88,6 +152,7 @@ export interface DueRow {
   property: string;
   unit: string;
   seq: number;
+  note?: string | null;
   dueDate: string;
   amount: string;
   open: string;
