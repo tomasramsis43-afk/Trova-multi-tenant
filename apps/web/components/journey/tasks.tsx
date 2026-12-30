@@ -323,18 +323,22 @@ async function guaranteeTasks(access: Access): Promise<Task[]> {
     return [];
   }
   const { items } = await api<Guarantees>(GUARANTEES);
-  return items
-    .filter((g) => g.warning)
-    .map((g) => ({
-      key: `guarantee-${g.id}`,
-      title: tr('خطاب ضمان {type} رقم {number}', { type: tr(TYPES[g.type]), number: g.number }),
-      note:
-        g.warning === 'expired'
-          ? tr('انتهت صلاحيته {date}', { date: formatDate(g.expiryDate) })
-          : tr('ينتهي {date}', { date: formatDate(g.expiryDate) }),
-      href: '/projects/guarantees',
-      action: tr('افتح'),
-    }));
+  return (
+    items
+      .filter((g) => g.warning)
+      // The nearest to today first: an old expired one must not hide one about to expire.
+      .sort((a, b) => Math.abs(a.daysLeft) - Math.abs(b.daysLeft))
+      .map((g) => ({
+        key: `guarantee-${g.id}`,
+        title: tr('خطاب ضمان {type} رقم {number}', { type: tr(TYPES[g.type]), number: g.number }),
+        note:
+          g.warning === 'expired'
+            ? tr('انتهت صلاحيته {date}', { date: formatDate(g.expiryDate) })
+            : tr('ينتهي {date}', { date: formatDate(g.expiryDate) }),
+        href: '/projects/guarantees',
+        action: tr('افتح'),
+      }))
+  );
 }
 
 /** A fleet's day: trips or cars due, and papers about to lapse. */

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
 import { toDate } from '../accounting/dates.js';
+import { loginName } from '../auth/staff.js';
 import { writeAudit } from '../common/audit.js';
 import { day, lockOpen, today } from './projects.service.js';
 
@@ -40,7 +41,7 @@ export class SiteDiaryService {
           where: { id: { in: rows.map((r) => r.createdBy) } },
           select: { id: true, email: true },
         })
-      ).map((u) => [u.id, u.email]),
+      ).map((u) => [u.id, loginName(u.email)]),
     );
     return rows.map((r) => ({
       id: r.id,
@@ -59,7 +60,7 @@ export class SiteDiaryService {
   }
 
   async create(tx: TenantTx, ctx: Ctx, projectId: string, input: SiteLogInput) {
-    await lockOpen(tx, projectId);
+    await this.lock(tx, projectId);
     await this.check(tx, ctx, projectId, input);
     const log = await tx.projectSiteLog.create({
       data: { ...this.data(input), tenantId: ctx.tenantId, projectId, createdBy: ctx.userId },
@@ -71,7 +72,7 @@ export class SiteDiaryService {
   }
 
   async update(tx: TenantTx, ctx: Ctx, projectId: string, id: string, input: SiteLogInput) {
-    await lockOpen(tx, projectId);
+    await this.lock(tx, projectId);
     await this.find(tx, projectId, id);
     await this.check(tx, ctx, projectId, input, id);
     await tx.projectSiteLog.update({
@@ -85,12 +86,20 @@ export class SiteDiaryService {
   }
 
   async remove(tx: TenantTx, ctx: Ctx, projectId: string, id: string) {
-    await lockOpen(tx, projectId);
+    await this.lock(tx, projectId);
+    await tx.$executeRaw`SELECT 1 FROM project_site_logs WHERE id = ${id}::uuid FOR UPDATE`;
     const log = await this.find(tx, projectId, id);
     // Its photos go with it, so they stop counting against the company's space.
     await tx.attachment.deleteMany({ where: { parentType: 'site_log', parentId: id } });
     await tx.projectSiteLog.delete({ where: { id }, select: { id: true } });
     await this.audit(tx, ctx, 'projects.site_log.delete', id, day(log.date)!);
+  }
+
+  /** One writer of a project's diary at a time, so that a date is not taken twice. */
+  private async lock(tx: TenantTx, projectId: string) {
+    await lockOpen(tx, projectId);
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtextextended(${`site-diary:${projectId}`}, 0))`;
   }
 
   private data(input: SiteLogInput) {

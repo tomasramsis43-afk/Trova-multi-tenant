@@ -104,6 +104,10 @@ describe('letters of guarantee', () => {
     expect(list).toMatchObject({ expired: 0 });
     expect(list.items[0].warning).toBeNull();
 
+    // A finished project can still be named on a letter.
+    await send(c.s, 'post', `/v1/projects/${c.projectId}/status`, { status: 'done' }).expect(200);
+    expect((await get(c.s, '/v1/projects/options').expect(200)).body).toEqual([]);
+    expect((await get(c.s, '/v1/projects/options?closed=true').expect(200)).body).toHaveLength(1);
     expect((await send(c.s, 'delete', `/v1/projects/${c.projectId}`)).body.code).toBe(
       'PROJECT_IN_USE',
     );

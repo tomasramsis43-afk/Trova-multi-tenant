@@ -16,6 +16,8 @@ interface Props {
   current?: ProjectRef | null;
   /** Sales documents only: a project with a customer takes that customer's documents only. */
   sales?: { customerId: string; onCustomer: (id: string) => void };
+  /** Lists finished and cancelled projects too. */
+  closed?: boolean;
 }
 
 /** The project of a document. Nothing without the projects app or the right to see it. */
@@ -24,10 +26,10 @@ export function ProjectSelect(props: Props) {
   return canPickProject(access) ? <Picker {...props} /> : null;
 }
 
-function Picker({ value, onChange, current, sales }: Props) {
+function Picker({ value, onChange, current, sales, closed }: Props) {
   const { data, error } = useLoad(
-    () => api<ProjectOption[]>(`${PROJECTS}/options`),
-    'project-options',
+    () => api<ProjectOption[]>(`${PROJECTS}/options${closed ? '?closed=true' : ''}`),
+    closed ? 'project-options-all' : 'project-options',
   );
   const customerId = sales?.customerId;
 

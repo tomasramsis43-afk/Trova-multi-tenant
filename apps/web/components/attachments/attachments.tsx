@@ -33,11 +33,14 @@ const base64 = (file: File) =>
     reader.readAsDataURL(file);
   });
 
+/** A site gets photos every day, so theirs are made small even when under the limit. */
+const PHOTO_BYTES = 400 * 1024;
+
 /** A phone photo is often over the limit: it is redrawn smaller, as a JPEG, before it goes. */
-async function fitted(file: File): Promise<File> {
-  if (file.size <= MAX_BYTES || !file.type.startsWith('image/')) return file;
+async function fitted(file: File, over: number): Promise<File> {
+  if (file.size <= over || !file.type.startsWith('image/')) return file;
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
@@ -48,7 +51,7 @@ async function fitted(file: File): Promise<File> {
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85));
-  return blob
+  return blob && blob.size < file.size
     ? new File([blob], `${file.name.replace(/\.[^.]*$/, '')}.jpg`, { type: 'image/jpeg' })
     : file;
 }
@@ -101,7 +104,9 @@ export function Attachments({
     if (picked.size > MAX_BYTES && !picked.type.startsWith('image/')) return tooBig();
     void act(async () => {
       // A picture the browser cannot redraw is sent as it is, and judged by its size.
-      const file = await fitted(picked).catch(() => picked);
+      const file = await fitted(picked, kind === 'site-logs' ? PHOTO_BYTES : MAX_BYTES).catch(
+        () => picked,
+      );
       if (file.size > MAX_BYTES) return tooBig();
       await api(path, {
         method: 'POST',

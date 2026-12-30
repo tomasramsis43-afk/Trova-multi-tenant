@@ -175,7 +175,11 @@ const PARENTS: Parent[] = [
       });
       if (!log) throw missing();
       await expectSeenProject(tx, projectScope(req.grants!, req.auth!.userId), log.projectId);
-      if (action !== 'read') await lockOpen(tx, log.projectId);
+      if (action === 'read') return;
+      await lockOpen(tx, log.projectId);
+      // Held while its files change, so that it cannot be deleted meanwhile.
+      await tx.$executeRaw`SELECT 1 FROM project_site_logs WHERE id = ${id}::uuid FOR UPDATE`;
+      if (!(await tx.projectSiteLog.count({ where: { id } }))) throw missing();
     },
   },
   {
@@ -184,11 +188,15 @@ const PARENTS: Parent[] = [
     module: 'projects',
     view: 'projects.finance.view',
     write: 'projects.projects.manage',
-    check: async (tx, req, id) => {
+    check: async (tx, req, id, action) => {
       for (const permission of ['projects.finance.view', 'projects.projects.view_all']) {
         if (!AuthzService.allows(req.grants!, permission)) {
           throw new ForbiddenException({ code: 'PERMISSION_DENIED', permission });
         }
+      }
+      // Held while its files change, so that it cannot be deleted meanwhile.
+      if (action !== 'read') {
+        await tx.$executeRaw`SELECT 1 FROM project_guarantees WHERE id = ${id}::uuid FOR UPDATE`;
       }
       found(await tx.projectGuarantee.count({ where: { id } }));
     },

@@ -89,6 +89,7 @@ export class GuaranteesService {
   }
 
   async create(tx: TenantTx, ctx: Ctx, input: GuaranteeInput) {
+    await this.numbering(tx, ctx);
     await this.check(tx, input);
     const row = await tx.projectGuarantee.create({
       data: { ...this.data(input), tenantId: ctx.tenantId, createdBy: ctx.userId },
@@ -100,6 +101,7 @@ export class GuaranteesService {
 
   /** Also how one is extended: the new end date, kept in the audit log with the old one. */
   async update(tx: TenantTx, ctx: Ctx, id: string, input: GuaranteeInput) {
+    await this.numbering(tx, ctx);
     const old = await this.lock(tx, id);
     if (old.status !== 'active') throw new ConflictException({ code: 'GUARANTEE_CLOSED' });
     await this.check(tx, input, id, old.projectId);
@@ -151,6 +153,12 @@ export class GuaranteesService {
       bank: old.bank,
       number: old.number,
     });
+  }
+
+  /** One writer of the company's letters at a time, so that a number is not taken twice. */
+  private async numbering(tx: TenantTx, ctx: Ctx) {
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtextextended(${`guarantees:${ctx.tenantId}`}, 0))`;
   }
 
   private data(input: GuaranteeInput) {

@@ -383,6 +383,7 @@ function GuaranteeDialog({
           onChange={(e) => set({ expiryDate: e.target.value })}
         />
         <ProjectSelect
+          closed
           value={form.projectId}
           onChange={(projectId) => set({ projectId })}
           current={row?.project ?? null}

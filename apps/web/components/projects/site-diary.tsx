@@ -56,9 +56,11 @@ export function SiteDiary({ project }: { project: ProjectDetail }) {
   // Empty: the latest entries whatever their month.
   const [month, setMonth] = useState('');
   const base = `${PROJECTS}/${project.id}/diary`;
+  // A browser without a month picker types into a text box: only a whole month is asked for.
+  const asked = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : '';
   const list = useLoad(
-    () => api<Entry[]>(month ? `${base}?month=${month}` : base),
-    `${project.id}:${month}`,
+    () => api<Entry[]>(asked ? `${base}?month=${asked}` : base),
+    `${project.id}:${asked}`,
   );
   const [editing, setEditing] = useState<Entry | 'new' | null>(null);
   const [removing, setRemoving] = useState<Entry | null>(null);
