@@ -73,9 +73,12 @@ function hiddenFor(access: Company): Ids {
   if (!sector || !Object.hasOwn(HIDDEN_SCREENS, sector)) return [];
   // Estimates of bills of quantities are how site work is priced, and tenders and contracts for
   // it are what banks guarantee.
-  const hidden = buildsSites(sector)
-    ? HIDDEN_SCREENS[sector]!
-    : [...HIDDEN_SCREENS[sector]!, 'estimates', 'guarantees'];
+  const hidden = [
+    ...HIDDEN_SCREENS[sector]!,
+    ...(buildsSites(sector) ? [] : ['estimates', 'guarantees']),
+    // Contracts are sold to customers for their own devices.
+    ...(SELLS_REPAIRS.has(sector) ? [] : ['maintenance-contracts']),
+  ];
   // A hospital with its own pharmacy prices medicines and labels them.
   return sector === 'hospital' && access.modules.includes('pharmacy')
     ? hidden.filter((id) => !RETAIL_PRICING.includes(id))
@@ -88,6 +91,14 @@ export const suits = (screenId: string, access: Company): boolean =>
 /** Whether this company builds on sites and gives parts of the work to subcontractors. */
 export const buildsSites = (sector: string | null | undefined): boolean =>
   !sector || !Object.hasOwn(HIDDEN_SCREENS, sector) || sector === 'contracting';
+
+const SELLS_REPAIRS = new Set([
+  'electronics',
+  'workshop',
+  'field_service',
+  'engineering',
+  'contracting',
+]);
 
 const SCALES = new Set(['grocery', 'bakery', 'restaurant', 'cafe', 'hardware', 'wholesale']);
 

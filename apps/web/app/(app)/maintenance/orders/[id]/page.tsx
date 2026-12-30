@@ -160,6 +160,14 @@ export default function MaintenanceOrderPage() {
             </Fact>
           ) : null}
           {o.description ? <Fact label={tr('التفاصيل')}>{o.description}</Fact> : null}
+          {o.contract ? (
+            <Fact label={tr('عقد الصيانة')}>
+              <Link href={`/maintenance/contracts/${o.contract.id}`}>
+                <span className="t-num">{o.contract.number}</span>
+              </Link>{' '}
+              · {o.contract.includesParts ? tr('قطع الغيار مشمولة') : tr('قطع الغيار غير مشمولة')}
+            </Fact>
+          ) : null}
           {o.plan ? (
             <Fact label={tr('خطة الصيانة')}>
               {o.plan.title} · {tr('موعد {date}', { date: formatDate(o.planDue) })}

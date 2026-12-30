@@ -584,6 +584,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['خطة صيانة', 'وقائية', 'preventive'],
   },
   {
+    id: 'maintenance-contracts',
+    title: 'عقود الصيانة',
+    href: '/maintenance/contracts',
+    group: 'maintenance',
+    anyOf: ['maintenance.orders.manage', 'maintenance.costs.view'],
+    module: 'maintenance',
+    keywords: ['عقد سنوي', 'أقساط', 'زيارات', 'AMC'],
+  },
+  {
     id: 'maintenance-settings',
     title: 'حساب الصيانة',
     href: '/maintenance/settings',

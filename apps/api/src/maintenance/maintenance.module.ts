@@ -6,6 +6,8 @@ import { PermissionGuard } from '../authz/permission.guard.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { SalesModule } from '../sales/sales.module.js';
 import { MaintBillingService } from './billing.service.js';
+import { ContractsController } from './contracts.controller.js';
+import { ContractsService } from './contracts.service.js';
 import { EquipmentController } from './equipment.controller.js';
 import { EquipmentService } from './equipment.service.js';
 import { MaintOrdersController } from './orders.controller.js';
@@ -19,10 +21,16 @@ import { MaintSettingsService } from './settings.service.js';
 
 @Module({
   imports: [AuthModule, AccountingModule, InventoryModule, SalesModule],
-  controllers: [EquipmentController, MaintOrdersController, MaintSettingsController],
+  controllers: [
+    ContractsController,
+    EquipmentController,
+    MaintOrdersController,
+    MaintSettingsController,
+  ],
   providers: [
     EquipmentService,
     PlansService,
+    ContractsService,
     OrdersService,
     PartsService,
     ReceiveService,

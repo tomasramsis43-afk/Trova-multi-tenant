@@ -115,6 +115,7 @@ model Branch {
 
   distReps DistRep[]
   clinicHandovers ClinicHandover[]
+  maintContracts MaintContract[]
   clinicCalls ClinicCall[]
   clinicCallDisplays ClinicCallDisplay[]
 
@@ -1406,6 +1407,7 @@ model Customer {
 
   distStops  DistRouteStop[]
   distVisits DistVisit[]
+  maintContracts MaintContract[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1480,6 +1482,7 @@ model TaxCode {
   isActive      Boolean          @default(true) @map("is_active")
   items         Item[]
   expenses      ExpenseVoucher[]
+  maintContracts MaintContract[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -3674,14 +3677,19 @@ model MaintPlan {
   assigneeId     String?        @map("assignee_id") @db.Uuid
   isActive       Boolean        @default(true) @map("is_active")
   lastDoneOn     DateTime?      @map("last_done_on") @db.Date
+  /// Set on a plan made by a maintenance contract: it stops at `endsOn`.
+  contractId     String?        @map("contract_id") @db.Uuid
+  endsOn         DateTime?      @map("ends_on") @db.Date
   createdBy      String         @map("created_by") @db.Uuid
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   equipment      MaintEquipment @relation(fields: [tenantId, equipmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_plans_equipment_fkey")
+  contract       MaintContract? @relation(fields: [tenantId, contractId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_plans_contract_fkey")
   orders         MaintOrder[]
 
   @@unique([tenantId, id])
   @@index([tenantId, equipmentId])
+  @@index([tenantId, contractId])
   @@map("maint_plans")
 }
 
@@ -3766,6 +3774,37 @@ model MaintPartLine {
 
   @@id([tenantId, issueId, lineNo])
   @@map("maint_part_lines")
+}
+
+model MaintContract {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  branchId      String      @map("branch_id") @db.Uuid
+  customerId    String      @map("customer_id") @db.Uuid
+  number        String
+  title         String
+  startDate     DateTime    @map("start_date") @db.Date
+  endDate       DateTime    @map("end_date") @db.Date
+  billingMonths Int         @map("billing_months")
+  /// One instalment, tax included.
+  amount        Decimal     @db.Decimal(20, 6)
+  visitMonths   Int         @map("visit_months")
+  includesParts Boolean     @default(false) @map("includes_parts")
+  taxCodeId     String      @map("tax_code_id") @db.Uuid
+  notes         String?
+  status        String      @default("active")
+  endedOn       DateTime?   @map("ended_on") @db.Date
+  createdBy     String      @map("created_by") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  branch        Branch      @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_contracts_branch_fkey")
+  customer      Customer    @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_contracts_customer_fkey")
+  taxCode       TaxCode     @relation(fields: [tenantId, taxCodeId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "maint_contracts_tax_fkey")
+  plans         MaintPlan[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, number])
+  @@index([tenantId, customerId])
+  @@map("maint_contracts")
 }
 
 model MaintSettings {

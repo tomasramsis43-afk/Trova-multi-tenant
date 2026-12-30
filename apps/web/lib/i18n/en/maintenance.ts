@@ -207,4 +207,65 @@ export const maintenance: Dictionary = {
   'حدد سعرًا لكل قطعة غيار.': 'Set a price for every spare part.',
   'لا يوجد ما يُفوتر: أضف أجورًا أو قطع غيار.': 'Nothing to bill: add labor or spare parts.',
   'الكمية المرتجعة أكبر من المصروف المتبقي.': 'The returned quantity exceeds what is still issued.',
+  أُنهي: 'Ended early',
+  'المعدة ضمن عقد صيانة ساري في المدة نفسها.':
+    'The equipment already has a running maintenance contract for this period.',
+  'تاريخ أول زيارة خارج مدة العقد.': 'The first visit is outside the contract period.',
+  زيارات: 'visits',
+  'ضمن عقد': 'Under contract',
+  'عقد الصيانة غير موجود.': 'The maintenance contract was not found.',
+  'عقد الصيانة': 'Maintenance contract',
+  'عقد سنوي': 'annual contract',
+  'عقود الصيانة': 'Maintenance contracts',
+  'قطع الغيار غير مشمولة': 'Spare parts not included',
+  'قطع الغيار مشمولة': 'Spare parts included',
+  'مدة العقد لا تقبل القسمة على فترة السداد.':
+    'The contract length must divide into payment periods.',
+  'هذه الخطة تابعة لعقد صيانة، فتُعدّل من العقد.':
+    'This plan belongs to a maintenance contract, so change it from the contract.',
+  'انتهى هذا العقد.': 'This contract has ended.',
+  'تاريخ الإنهاء خارج مدة العقد.': 'The end date is outside the contract period.',
+  'أُلغي هذا القسط.': 'This instalment was cancelled.',
+  'الفاتورة تحتاج اعتمادًا قبل ترحيلها، فلا تصدر من هنا.':
+    'The invoice needs approval before posting, so it cannot be issued from here.',
+  'قيمة القسط يجب أن تكون أكبر من صفر.': 'The instalment amount must be greater than zero.',
+  'رمز صنف العقد (AMC) مستخدم لأصناف مخزنية. غيّر رمز أحدها.':
+    'The contract item code (AMC) is used by stocked items. Change one of their codes.',
+  'كل ستة أشهر': 'Every six months',
+  'تجديد العقد': 'Renew contract',
+  'عقد صيانة جديد': 'New maintenance contract',
+  'عنوان العقد': 'Contract title',
+  'الأجهزة المشمولة': 'Covered equipment',
+  'لا توجد أجهزة مسجلة لهذا العميل. أضفها من «المعدات» أولًا.':
+    'This customer has no registered equipment. Add it under Equipment first.',
+  'مدة العقد بالأشهر': 'Length in months',
+  السداد: 'Payment',
+  'قيمة القسط شاملة الضريبة': 'Instalment amount, tax included',
+  'زيارة كل {n} شهر': 'A visit every {n} month(s)',
+  'أول زيارة': 'First visit',
+  'قطع الغيار مشمولة في قيمة العقد': 'Spare parts are included in the price',
+  'شروط العقد وملاحظاته': 'Terms and notes',
+  'زيارات مجدولة لأجهزة العميل، وقيمة تُسدد على أقساط.':
+    'Scheduled visits for a customer’s equipment, paid in instalments.',
+  'أقساط مستحقة: {n}': 'Instalments due: {n}',
+  'لا توجد عقود صيانة بعد': 'No maintenance contracts yet',
+  'سجّل أجهزة العميل من «المعدات» ثم أنشئ عقده، فتصدر زياراته في مواعيدها.':
+    'Register the customer’s equipment, then create the contract and its visits are raised on time.',
+  'عقد صيانة': 'Maintenance contract',
+  'مدة العقد من {from} إلى {to}': 'Contract period {from} to {to}',
+  'الأقساط (شاملة الضريبة)': 'Instalments (tax included)',
+  'توقيع المنشأة': 'Company signature',
+  'توقيع العميل': 'Customer signature',
+  'طباعة العقد': 'Print contract',
+  'أُنهي في': 'Ended on',
+  'قسط {n}': 'Instalment {n}',
+  'يُحصّل القسط بسند قبض على فاتورته.':
+    'An instalment is collected with a receipt against its invoice.',
+  'لا توجد زيارات': 'No visits',
+  'صدرت فواتير أقساط لفترات بعد الإنهاء. أصدر لها إشعارًا دائنًا.':
+    'Instalments after the end date were already invoiced. Issue a credit note for them.',
+  'تتوقف الزيارات بعد هذا التاريخ، وتُلغى الأقساط التي لم تبدأ فترتها ولم تصدر فاتورتها.':
+    'Visits stop after this date, and unbilled instalments whose period has not started are cancelled.',
+  'قطع الغيار مشمولة في عقد الصيانة، فلا تُضاف للفاتورة.':
+    'Spare parts are included in the maintenance contract, so they are not added to the invoice.',
 };

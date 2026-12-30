@@ -6,7 +6,7 @@ import type { BranchScope } from '../authz/branch-scope.js';
 import { liveInvoices } from '../projects/billed.js';
 import { SalesInvoiceService, type InvoiceLineInput } from '../sales/sales-invoice.service.js';
 import { audit, type Ctx } from './common.js';
-import { lockOrder, orderCosts } from './orders.service.js';
+import { contractOf, lockOrder, orderCosts } from './orders.service.js';
 
 export interface MaintInvoiceInput {
   date: string;
@@ -121,8 +121,10 @@ export class MaintBillingService {
       throw new BadRequestException({ code: 'SERVICE_ITEM_REQUIRED' });
     }
 
+    // Parts a contract includes are already paid for; only other work is billed.
+    const covered = (await contractOf(tx, order))?.includesParts === true;
     const used = await tx.maintPartLine.findMany({
-      where: { issue: { orderId } },
+      where: { issue: { orderId: covered ? { in: [] } : orderId } },
       select: {
         itemId: true,
         qty: true,
