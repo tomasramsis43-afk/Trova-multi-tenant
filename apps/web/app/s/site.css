@@ -573,6 +573,9 @@ html.t-app:has(.st-root) {
   overflow: hidden;
   clip-path: inset(50%);
 }
+.st-narrow {
+  max-width: 720px;
+}
 .st-alert {
   padding: 12px 14px;
   border: 1.5px solid var(--st-bad);

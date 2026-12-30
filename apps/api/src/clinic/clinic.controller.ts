@@ -55,6 +55,8 @@ const DoctorFields = {
   phone: phone.nullable(),
   fee: money,
   slotMinutes: z.number().int().min(5).max(240),
+  /** Where the call screen sends the patient. */
+  room: text(40).nullable(),
 };
 const DoctorBody = z
   .strictObject(DoctorFields)

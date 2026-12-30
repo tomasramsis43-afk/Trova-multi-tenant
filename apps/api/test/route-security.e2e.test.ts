@@ -34,7 +34,12 @@ const PUBLIC = [
   'POST /v1/auth/resend-verification',
   'POST /v1/auth/reset-password',
   'POST /v1/auth/verify-email',
+  // The waiting-room screen: the secret of its link, in a header, is the credential.
+  'GET /v1/public/queue-display',
   'GET /v1/public/sites/:slug',
+  // Only while the clinic takes requests; rate limited, with a honeypot.
+  'GET /v1/public/sites/:slug/appointments',
+  'POST /v1/public/sites/:slug/appointment-requests',
   'GET /v1/public/sites/:slug/checkout',
   'GET /v1/public/sites/:slug/images/:id',
   'GET /v1/public/sites/:slug/orders/:key',

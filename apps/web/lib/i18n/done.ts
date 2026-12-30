@@ -536,4 +536,9 @@ export const DONE: readonly string[] = [
   'components/clinic/referrals.tsx',
   'app/(app)/clinic/handover/page.tsx',
   'app/(app)/clinic/handover/[id]/page.tsx',
+  'app/(app)/clinic/requests/page.tsx',
+  'components/clinic/front-data.ts',
+  'components/clinic/call-displays.tsx',
+  'components/clinic/web-requests-setting.tsx',
+  'components/clinic/request-dialogs.tsx',
 ];

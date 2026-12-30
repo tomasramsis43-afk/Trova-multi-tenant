@@ -1,5 +1,9 @@
 /** Error codes of the clinic API, in the words the user reads. */
 export const CLINIC_ERRORS: Record<string, string> = {
+  NOT_WAITING: 'يُنادى المريض المنتظر في موعد اليوم فقط. حدّث الصفحة.',
+  REQUEST_NOT_FOUND: 'طلب الموعد غير موجود.',
+  REQUEST_DECIDED: 'سبق البتّ في هذا الطلب. حدّث الصفحة.',
+  DISPLAY_NOT_FOUND: 'لا يوجد رابط يعمل لهذا الفرع.',
   CONTRACT_ENDED: 'عقد شركة التأمين غير سارٍ في يوم الخدمة. يُحصّل المبلغ من المريض.',
   NOT_COVERED: 'لا يغطي عقد شركة التأمين أيًّا من هذه البنود. يُحصّل المبلغ من المريض.',
   NOTHING_TO_CLAIM: 'لا يوجد مبلغ تُطالَب به شركة التأمين حسب العقد. حصّل المبلغ من المريض.',

@@ -115,6 +115,8 @@ model Branch {
 
   distReps DistRep[]
   clinicHandovers ClinicHandover[]
+  clinicCalls ClinicCall[]
+  clinicCallDisplays ClinicCallDisplay[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -4596,6 +4598,7 @@ model ClinicDepartment {
   branch    Branch         @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_departments_branch_fkey")
   doctors   ClinicDoctor[]
   referrals ClinicReferral[]
+  appointmentRequests ClinicAppointmentRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, branchId, name])
@@ -4631,6 +4634,8 @@ model BookingProvider {
   referralsTo ClinicReferral[] @relation("ReferralTo")
   referralsAccepted ClinicReferral[] @relation("ReferralAccepted")
   stayDoctors ClinicStayDoctor[]
+  calls ClinicCall[]
+  appointmentRequests ClinicAppointmentRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, userId])
@@ -4679,6 +4684,8 @@ model ClinicDoctor {
   fee          Decimal          @default(0) @db.Decimal(20, 6)
   provider     BookingProvider  @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "clinic_doctors_provider_fkey")
   department   ClinicDepartment @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_doctors_department_fkey")
+  /// The room the call screen shows.
+  roomLabel    String?          @map("room_label")
 
   @@id([tenantId, providerId])
   @@map("clinic_doctors")
@@ -4719,6 +4726,7 @@ model ClinicPatient {
   approvals        ClinicApproval[]
   consents ClinicConsent[]
   referrals ClinicReferral[]
+  appointmentRequests ClinicAppointmentRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
@@ -4758,6 +4766,8 @@ model Booking {
   consents ClinicConsent[]
   referrals ClinicReferral[] @relation("ReferralSource")
   referredHere ClinicReferral[] @relation("ReferralNewBooking")
+  calls ClinicCall[]
+  appointmentRequests ClinicAppointmentRequest[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, providerId, date, queueNo], map: "bookings_queue_key")
@@ -4864,6 +4874,7 @@ model ClinicSettings {
   customerId    String? @map("customer_id") @db.Uuid
   emergencyFee  Decimal? @map("emergency_fee") @db.Decimal(20, 6)
   requireConsent Boolean @default(false) @map("require_consent")
+  webRequests Boolean @default(false) @map("web_requests")
 
   @@map("clinic_settings")
 }
@@ -7227,4 +7238,76 @@ model ProjectLineCost {
   @@index([tenantId, projectId])
   @@index([tenantId, journalLineId])
   @@map("project_line_costs")
+}
+
+/// One press of «نداء». Kept as made; calling again adds a row.
+model ClinicCall {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  branchId   String   @map("branch_id") @db.Uuid
+  bookingId  String   @map("booking_id") @db.Uuid
+  providerId String   @map("provider_id") @db.Uuid
+  date       DateTime @db.Date
+  ticketNo   Int      @map("ticket_no")
+  room       String?
+  calledBy   String   @map("called_by") @db.Uuid
+  calledAt   DateTime @default(now()) @map("called_at") @db.Timestamptz(6)
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_calls_branch_fkey")
+  booking Booking @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_calls_booking_fkey")
+  provider BookingProvider @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_calls_provider_fkey")
+
+  @@index([tenantId, branchId, date, calledAt], map: "clinic_calls_day_idx")
+  @@index([tenantId, bookingId], map: "clinic_calls_booking_idx")
+  @@map("clinic_calls")
+}
+
+/// The link of a waiting room's screen. Only the hash of its secret is kept.
+model ClinicCallDisplay {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  branchId  String    @map("branch_id") @db.Uuid
+  tokenHash String    @unique(map: "clinic_call_displays_token_key") @map("token_hash")
+  createdBy String    @map("created_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revokedBy String?   @map("revoked_by") @db.Uuid
+  branch Branch @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_call_displays_branch_fkey")
+
+  @@map("clinic_call_displays")
+}
+
+enum ClinicRequestStatus {
+  pending
+  confirmed
+  declined
+}
+
+/// What a visitor of the website asked for. Not an appointment until the desk books one.
+model ClinicAppointmentRequest {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  tenantId      String              @map("tenant_id") @db.Uuid
+  name          String
+  phone         String
+  phoneKey      String              @map("phone_key")
+  providerId    String?             @map("provider_id") @db.Uuid
+  departmentId  String?             @map("department_id") @db.Uuid
+  preferredDate DateTime            @map("preferred_date") @db.Date
+  dayPart       String              @map("day_part")
+  note          String?
+  status        ClinicRequestStatus @default(pending)
+  patientId     String?             @map("patient_id") @db.Uuid
+  bookingId     String?             @map("booking_id") @db.Uuid
+  declineReason String?             @map("decline_reason")
+  decidedBy     String?             @map("decided_by") @db.Uuid
+  decidedAt     DateTime?           @map("decided_at") @db.Timestamptz(6)
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  provider BookingProvider? @relation(fields: [tenantId, providerId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_appointment_requests_provider_fkey")
+  department ClinicDepartment? @relation(fields: [tenantId, departmentId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_appointment_requests_department_fkey")
+  patient ClinicPatient? @relation(fields: [tenantId, patientId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_appointment_requests_patient_fkey")
+  booking Booking? @relation(fields: [tenantId, bookingId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_appointment_requests_booking_fkey")
+
+  @@unique([tenantId, bookingId], map: "clinic_appointment_requests_booking_key")
+  @@index([tenantId, status, createdAt], map: "clinic_appointment_requests_status_idx")
+  @@index([tenantId, phoneKey], map: "clinic_appointment_requests_phone_idx")
+  @@map("clinic_appointment_requests")
 }

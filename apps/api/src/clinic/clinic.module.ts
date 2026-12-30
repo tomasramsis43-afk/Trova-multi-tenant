@@ -6,7 +6,15 @@ import { AccountingModule } from '../accounting/accounting.module.js';
 import { InventoryModule } from '../inventory/inventory.module.js';
 import { BookingModule } from '../booking/booking.module.js';
 import { SalesModule } from '../sales/sales.module.js';
+import { WebsiteModule } from '../website/website.module.js';
 import { AppointmentsService } from './appointments.service.js';
+import { CallsService } from './calls.service.js';
+import { FrontController } from './front.controller.js';
+import {
+  PublicAppointmentsController,
+  PublicDisplayController,
+} from './public-clinic.controller.js';
+import { AppointmentRequestsService } from './requests.service.js';
 import { ApprovalsController } from './approvals.controller.js';
 import { ApprovalsService } from './approvals.service.js';
 import { ClinicBillingService } from './billing.service.js';
@@ -39,7 +47,14 @@ import { SuppliesService } from './supplies.service.js';
 import { VisitsService } from './visits.service.js';
 
 @Module({
-  imports: [AuthModule, BookingModule, SalesModule, InventoryModule, AccountingModule],
+  imports: [
+    AuthModule,
+    BookingModule,
+    SalesModule,
+    InventoryModule,
+    AccountingModule,
+    WebsiteModule,
+  ],
   controllers: [
     ClinicController,
     EmergencyController,
@@ -51,6 +66,9 @@ import { VisitsService } from './visits.service.js';
     ConsentsController,
     ReferralsController,
     HandoverController,
+    FrontController,
+    PublicAppointmentsController,
+    PublicDisplayController,
   ],
   providers: [
     ClinicSetupService,
@@ -74,6 +92,8 @@ import { VisitsService } from './visits.service.js';
     ConsentsService,
     ReferralsService,
     HandoverService,
+    CallsService,
+    AppointmentRequestsService,
     AuthzService,
     PermissionGuard,
   ],

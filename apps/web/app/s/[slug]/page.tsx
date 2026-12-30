@@ -31,9 +31,14 @@ export default async function SiteHome({ params }: { params: Promise<{ slug: str
                   تسوّق الآن
                 </Link>
               )}
+              {site.appointments && (
+                <Link className="st-btn st-btn-on st-btn-big" href={`${home}/appointment`}>
+                  طلب موعد
+                </Link>
+              )}
               {whatsapp && (
                 <a
-                  className={`st-btn st-btn-big ${shop ? 'st-btn-onquiet' : 'st-btn-on'}`}
+                  className={`st-btn st-btn-big ${shop || site.appointments ? 'st-btn-onquiet' : 'st-btn-on'}`}
                   href={whatsapp}
                   target="_blank"
                   rel="noopener noreferrer"

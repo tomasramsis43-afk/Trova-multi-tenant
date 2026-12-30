@@ -39,6 +39,13 @@ export class PublicSiteResolver {
       SELECT site_tenant(${slug}) AS id`;
     const tenantId = row?.id;
     if (!tenantId) throw notFound();
+    const keys = await this.openModules(tenantId);
+    if (!keys?.has('website')) throw notFound();
+    return { tenantId, modules: keys };
+  }
+
+  /** The company's modules while its subscription is running, otherwise null. */
+  async openModules(tenantId: string): Promise<Set<string> | null> {
     const { sub, modules } = await this.prisma.forTenant(tenantId, async (tx) => ({
       sub: await tx.subscription.findUnique({
         where: { tenantId },
@@ -52,9 +59,8 @@ export class PublicSiteResolver {
       }),
       modules: await tx.tenantModule.findMany({ select: { moduleKey: true } }),
     }));
-    const keys = new Set(modules.map((m) => m.moduleKey));
-    if (!sub || !isWritable(effectiveStatus(sub)) || !keys.has('website')) throw notFound();
-    return { tenantId, modules: keys };
+    if (!sub || !isWritable(effectiveStatus(sub))) return null;
+    return new Set(modules.map((m) => m.moduleKey));
   }
 
   /** The shop's settings when it is open for business, otherwise null. */
