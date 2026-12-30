@@ -9,7 +9,8 @@ import {
   type Lease,
   type Options,
 } from '../../../../../components/real-estate/data';
-import { useSave } from '../../../../../components/real-estate/dialogs';
+import { money, useSave } from '../../../../../components/real-estate/dialogs';
+import { latin } from '../../../../../components/inventory/common';
 import {
   LeaseEditDialog,
   RepriceDialog,
@@ -37,6 +38,16 @@ type Open =
 
 const left = (r: Installment) => (Number(r.amount) - Number(r.paid)).toFixed(2);
 
+interface Preview {
+  dropped: number;
+  ahead: number;
+  relieved: string;
+  creditedOnInvoices: string;
+  returnedFromCollections: string;
+  depositHeld: string;
+}
+
+/** Ending early, with what it does to the money shown before it is done. */
 function EndDialog({
   id,
   onClose,
@@ -47,7 +58,16 @@ function EndDialog({
   onSaved: () => void;
 }) {
   const [date, setDate] = useState(today());
+  const [prorate, setProrate] = useState(true);
+  const [fee, setFee] = useState('');
   const { busy, error, save } = useSave(onSaved);
+  const charge = latin(fee);
+  const preview = useLoad(
+    () => api<Preview>(`${RE}/leases/${id}/end-preview?date=${date}&prorate=${prorate}`),
+    `${date}-${prorate}`,
+    REAL_ESTATE_ERRORS,
+  );
+  const p = preview.data;
   return (
     <Dialog
       title={tr('إنهاء العقد')}
@@ -56,21 +76,68 @@ function EndDialog({
         <DialogButtons
           onClose={onClose}
           onSave={() =>
-            void save(() => api(`${RE}/leases/${id}/end`, { method: 'POST', body: { date } }))
+            void save(() =>
+              api(`${RE}/leases/${id}/end`, {
+                method: 'POST',
+                body: { date, prorate, ...(Number(charge) > 0 ? { fee: charge } : {}) },
+              }),
+            )
           }
-          disabled={busy || !date}
+          disabled={busy || !date || !money(charge) || !p}
           label={tr('إنهاء العقد')}
         />
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
-      <p>{tr('ستُلغى الأقساط التي لم تبدأ فترتها ولم يُحصَّل منها شيء.')}</p>
       <Field
         label={tr('تاريخ الإنهاء')}
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
       />
+      <label className="t-check">
+        <input type="checkbox" checked={prorate} onChange={(e) => setProrate(e.target.checked)} />
+        {tr('محاسبة الفترة الحالية على الأيام المستخدمة فقط')}
+      </label>
+      <Field
+        label={tr('غرامة الإنهاء المبكر شاملة الضريبة (اختياري)')}
+        inputMode="decimal"
+        value={fee}
+        onChange={(e) => setFee(e.target.value)}
+      />
+      {preview.error ? <Alert tone="bad" title={preview.error} /> : null}
+      {p ? (
+        <ul className="t-rows">
+          <li>
+            {tr('يسقط عن المستأجر {amount}', { amount: formatAmount(p.relieved) })}
+            {p.dropped ? ` · ${tr('أقساط ملغاة: {n}', { n: p.dropped })}` : ''}
+          </li>
+          {Number(p.creditedOnInvoices) > 0 ? (
+            <li>
+              {tr('يصدر إشعار دائن على الفواتير بمبلغ {amount}', {
+                amount: formatAmount(p.creditedOnInvoices),
+              })}
+            </li>
+          ) : null}
+          {Number(p.returnedFromCollections) > 0 ? (
+            <li>
+              {tr('يُرد للمستأجر من التحصيل {amount}', {
+                amount: formatAmount(p.returnedFromCollections),
+              })}
+            </li>
+          ) : null}
+          {p.ahead ? (
+            <li>{tr('أقساط مفوترة أو محصلة مقدمًا تبقى كما هي: {n}', { n: p.ahead })}</li>
+          ) : null}
+          {Number(p.depositHeld) > 0 ? (
+            <li>
+              {tr('مبلغ الضمان المحفوظ {amount}؛ ردّه أو اخصم منه من صفحة العقد.', {
+                amount: formatAmount(p.depositHeld),
+              })}
+            </li>
+          ) : null}
+        </ul>
+      ) : null}
     </Dialog>
   );
 }
@@ -256,7 +323,7 @@ export default function LeasePage({ params }: { params: Promise<{ id: string }> 
               {l.installments.map((r) => (
                 <tr key={r.id}>
                   <td data-label={tr('القسط')} className="c-title t-num">
-                    {r.seq}
+                    {r.periodFrom ? r.seq : tr('غرامة الإنهاء')}
                   </td>
                   <td data-label={tr('الاستحقاق')} className="t-num">
                     {formatDate(r.dueDate)}

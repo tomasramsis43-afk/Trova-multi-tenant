@@ -14,6 +14,7 @@ import { branchWhere, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
 import { liveInvoices } from '../projects/billed.js';
 import type { Ctx } from '../restaurant/common.js';
+import { CreditNoteService } from '../sales/credit-note.service.js';
 import { nextSalesNumber } from '../sales/posting.js';
 import { ReceiptService, receivingAccounts } from '../sales/receipt.service.js';
 import { SalesInvoiceService } from '../sales/sales-invoice.service.js';
@@ -97,6 +98,7 @@ type InstallmentRow = {
 @Injectable()
 export class LeasesService {
   constructor(
+    private readonly creditNotes: CreditNoteService,
     private readonly invoices: SalesInvoiceService,
     private readonly receipts: ReceiptService,
     private readonly journal: JournalService,
@@ -816,48 +818,12 @@ export class LeasesService {
       throw new BadRequestException({ code: 'ACCOUNT_INVALID' });
     }
     if (lease.ownerId) {
-      const funds = await ownerFunds(tx, ctx.tenantId);
-      const entry = await this.journal.postSystemEntry(tx, ctx, {
-        date,
-        branchId: lease.branchId,
-        sourceType: 'realestate.collection',
-        sourceId: input.requestId,
-        memo: `تحصيل إيجار لحساب المالك، عقد ${lease.number}، قسط ${row.seq}`,
-        lines: [
-          { accountId: input.accountId, debit: input.amount },
-          { accountId: funds, credit: input.amount },
-        ],
-      });
-      const branch = await tx.branch.findUniqueOrThrow({
-        where: { id: lease.branchId },
-        select: { code: true },
-      });
-      const number = await nextSalesNumber(
-        tx,
-        ctx.tenantId,
-        lease.branchId,
-        branch.code,
-        'RCL',
-        date.getUTCFullYear(),
-      );
-      await tx.reCollection.create({
-        data: {
-          number,
-          id: input.requestId,
-          tenantId: ctx.tenantId,
-          branchId: lease.branchId,
-          installmentId: id,
-          accountId: input.accountId,
-          date,
-          amount: input.amount,
-          journalEntryId: entry.id,
-          feePercent: lease.feePercent,
-          createdBy: ctx.userId,
-        },
-        select: { id: true },
-      });
-      await audit(tx, ctx, 'collection.create', 're_collection', input.requestId, {
+      await this.collectForOwner(tx, ctx, lease, row, {
+        requestId: input.requestId,
+        accountId: input.accountId,
         amount: input.amount,
+        date,
+        feePercent: lease.feePercent!.toFixed(),
       });
       return { id: input.requestId };
     }
@@ -876,6 +842,86 @@ export class LeasesService {
     return { id: receipt.id };
   }
 
+  /** Books rent taken for an owner: cash in, owed to them, with its own receipt number. */
+  private async collectForOwner(
+    tx: TenantTx,
+    ctx: Ctx,
+    lease: { branchId: string; number: string },
+    row: { id: string; seq: number },
+    input: {
+      requestId: string;
+      accountId: string;
+      amount: string;
+      date: Date;
+      feePercent: string;
+    },
+  ) {
+    const funds = await ownerFunds(tx, ctx.tenantId);
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date: input.date,
+      branchId: lease.branchId,
+      sourceType: 'realestate.collection',
+      sourceId: input.requestId,
+      memo: `تحصيل إيجار لحساب المالك، عقد ${lease.number}، قسط ${row.seq}`,
+      lines: [
+        { accountId: input.accountId, debit: input.amount },
+        { accountId: funds, credit: input.amount },
+      ],
+    });
+    const branch = await tx.branch.findUniqueOrThrow({
+      where: { id: lease.branchId },
+      select: { code: true },
+    });
+    const number = await nextSalesNumber(
+      tx,
+      ctx.tenantId,
+      lease.branchId,
+      branch.code,
+      'RCL',
+      input.date.getUTCFullYear(),
+    );
+    await tx.reCollection.create({
+      data: {
+        number,
+        id: input.requestId,
+        tenantId: ctx.tenantId,
+        branchId: lease.branchId,
+        installmentId: row.id,
+        accountId: input.accountId,
+        date: input.date,
+        amount: input.amount,
+        journalEntryId: entry.id,
+        feePercent: input.feePercent,
+        createdBy: ctx.userId,
+      },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'collection.create', 're_collection', input.requestId, {
+      amount: input.amount,
+    });
+  }
+
+  private async reverse(
+    tx: TenantTx,
+    ctx: Ctx,
+    row: { id: string; branchId: string; journalEntryId: string },
+    date: Date,
+  ) {
+    const entry = await this.journal.postSystemEntry(tx, ctx, {
+      date,
+      branchId: row.branchId,
+      sourceType: 'realestate.collection_reversal',
+      sourceId: row.id,
+      lines: await reversalLines(tx, ctx.tenantId, row.journalEntryId, 'Collection reversal'),
+    });
+    await tx.reCollection.update({
+      where: { id: row.id },
+      data: { reversedAt: new Date(), reversalEntryId: entry.id },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'collection.reverse', 're_collection', row.id, {});
+  }
+
   /** Takes back rent collected for an owner. Our own invoices' receipts are reversed in Sales. */
   async reverseCollection(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string) {
     const c = await tx.reCollection.findUnique({ where: { id }, select: { installmentId: true } });
@@ -884,19 +930,7 @@ export class LeasesService {
     if (lease.ownerId) await lockOwner(tx, lease.ownerId);
     const row = await tx.reCollection.findUniqueOrThrow({ where: { id } });
     if (row.reversedAt) throw new ConflictException({ code: 'COLLECTION_REVERSED' });
-    const entry = await this.journal.postSystemEntry(tx, ctx, {
-      date: toDate(await companyDay(tx, ctx.tenantId)),
-      branchId: row.branchId,
-      sourceType: 'realestate.collection_reversal',
-      sourceId: id,
-      lines: await reversalLines(tx, ctx.tenantId, row.journalEntryId, 'Collection reversal'),
-    });
-    await tx.reCollection.update({
-      where: { id },
-      data: { reversedAt: new Date(), reversalEntryId: entry.id },
-      select: { id: true },
-    });
-    await audit(tx, ctx, 'collection.reverse', 're_collection', id, {});
+    await this.reverse(tx, ctx, row, toDate(await companyDay(tx, ctx.tenantId)));
   }
 
   /** The security deposit: taken, given back, or kept against damage. Arrears are collected on their instalments. */
@@ -1038,35 +1072,225 @@ export class LeasesService {
   }
 
   /**
-   * Ends a contract on a day. Periods that had not started by then and nothing was billed or
-   * collected on are dropped; money owed for time already used stays owed.
+   * What ending on `date` does: the periods dropped, what the part of the current one already used
+   * costs, and what was billed or collected for time that will not be used.
    */
-  async end(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, on: string) {
-    const lease = await lockLease(tx, scope, id);
-    requireActive(lease);
+  private async settlement(
+    tx: TenantTx,
+    lease: {
+      id: string;
+      ownerId: string | null;
+      startDate: Date;
+      endDate: Date;
+    },
+    on: string,
+    prorate: boolean,
+  ) {
     const date = toDate(on);
     if (date < lease.startDate || date > lease.endDate) {
       throw new BadRequestException({ code: 'END_DATE_OUTSIDE_CONTRACT' });
     }
     const rows = await tx.installment.findMany({
-      where: { source: 'lease', sourceId: id, cancelled: false, periodFrom: { gt: date } },
+      where: { source: 'lease', sourceId: lease.id, cancelled: false },
+      orderBy: { seq: 'asc' },
     });
-    const paid = await this.paidOf(tx, rows, new Set(lease.ownerId ? [id] : []));
-    const drop = rows.filter((r) => {
+    const paid = await this.paidOf(tx, rows, new Set(lease.ownerId ? [lease.id] : []));
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const days = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1;
+    const changes = [];
+    let ahead = 0;
+    for (const r of rows) {
+      if (!r.periodFrom || !r.periodTo || r.periodTo <= date) continue;
       const p = paid.get(r.id)!;
-      return !p.invoiceId && compare(p.paid, '0') === 0;
-    });
-    await tx.installment.updateMany({
-      where: { id: { in: drop.map((r) => r.id) } },
-      data: { cancelled: true },
-    });
+      const money = !!p.invoiceId || compare(p.paid, '0') > 0;
+      const amount = r.amount.toFixed();
+      let used: string;
+      if (r.periodFrom > date) {
+        if (money && !prorate) {
+          ahead += 1;
+          continue;
+        }
+        used = '0';
+      } else {
+        if (!prorate) continue;
+        used = roundToCurrency(
+          div(
+            mul(amount, String(days(r.periodFrom, date))),
+            String(days(r.periodFrom, r.periodTo)),
+            10,
+          ),
+          baseCurrency,
+        );
+      }
+      if (compare(used, amount) >= 0) continue;
+      changes.push({ row: r, used, paid: p.paid, invoiceId: p.invoiceId });
+    }
+    return { date, changes, ahead };
+  }
+
+  /** What an ending would do, without doing it. */
+  async endPreview(
+    tx: TenantTx,
+    scope: BranchScope,
+    id: string,
+    input: { date: string; prorate: boolean },
+  ) {
+    const lease = await lockLease(tx, scope, id);
+    requireActive(lease);
+    const { changes, ahead } = await this.settlement(tx, lease, input.date, input.prorate);
+    const sum = (v: string[]) => v.reduce((a, b) => add(a, b), '0');
+    return {
+      dropped: changes.filter((c) => compare(c.used, '0') === 0).length,
+      ahead,
+      // What the tenant no longer owes, of which what was already billed or taken comes back.
+      relieved: sum(changes.map((c) => sub(c.row.amount.toFixed(), c.used))),
+      creditedOnInvoices: sum(
+        changes.filter((c) => c.invoiceId).map((c) => sub(c.row.amount.toFixed(), c.used)),
+      ),
+      returnedFromCollections: sum(
+        lease.ownerId
+          ? changes.filter((c) => compare(c.paid, c.used) > 0).map((c) => sub(c.paid, c.used))
+          : [],
+      ),
+      depositHeld: this.held(await tx.reDepositMove.findMany({ where: { leaseId: id } })),
+    };
+  }
+
+  /**
+   * Ends a contract on a day. Periods that had not started by then and nothing was billed or
+   * collected on are dropped. With `prorate` the period that day falls in costs only the days
+   * used, and anything billed or collected beyond that is credited or returned here. A penalty
+   * agreed for leaving early is added as one more instalment.
+   */
+  async end(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    id: string,
+    input: { date: string; prorate?: boolean; fee?: string },
+  ) {
+    const lease = await lockLease(tx, scope, id);
+    requireActive(lease);
+    const { date, changes, ahead } = await this.settlement(
+      tx,
+      lease,
+      input.date,
+      input.prorate ?? false,
+    );
+    for (const c of changes) {
+      if (lease.ownerId) {
+        if (compare(c.paid, c.used) > 0)
+          await this.shrinkCollections(tx, ctx, lease, c.row, c.used);
+      } else if (c.invoiceId) {
+        await this.creditUnused(
+          tx,
+          ctx,
+          lease,
+          c.invoiceId,
+          sub(c.row.amount.toFixed(), c.used),
+          input.date,
+        );
+      }
+      await tx.installment.update({
+        where: { id: c.row.id },
+        data: compare(c.used, '0') === 0 ? { cancelled: true } : { amount: c.used },
+        select: { id: true },
+      });
+    }
+    if (input.fee && compare(input.fee, '0') > 0) {
+      await requireExact(tx, input.fee);
+      const last = await tx.installment.aggregate({
+        where: { source: 'lease', sourceId: id },
+        _max: { seq: true },
+      });
+      await tx.installment.create({
+        data: {
+          tenantId: ctx.tenantId,
+          branchId: lease.branchId,
+          source: 'lease',
+          sourceId: id,
+          customerId: lease.customerId,
+          seq: (last._max.seq ?? 0) + 1,
+          dueDate: date,
+          amount: input.fee,
+        },
+        select: { id: true },
+      });
+    }
     await tx.reLease.update({
       where: { id },
       data: { status: 'ended', endedOn: date },
       select: { id: true },
     });
-    await audit(tx, ctx, 'lease.end', 're_lease', id, { on, dropped: drop.length });
+    const dropped = changes.filter((c) => compare(c.used, '0') === 0).length;
+    await audit(tx, ctx, 'lease.end', 're_lease', id, {
+      on: input.date,
+      dropped,
+      prorate: input.prorate ?? false,
+      fee: input.fee ?? null,
+    });
     // Billed or paid ahead for time that will not be used: to be credited or returned by hand.
-    return { dropped: drop.length, ahead: rows.length - drop.length };
+    return { dropped, ahead };
+  }
+
+  /** A price credit note on a rent invoice for the part of the period that will not be used. */
+  private async creditUnused(
+    tx: TenantTx,
+    ctx: Ctx,
+    lease: { branchId: string; number: string },
+    invoiceId: string,
+    unused: string,
+    on: string,
+  ) {
+    const invoice = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: invoiceId },
+      select: { total: true, date: true, lines: { select: { lineNo: true } } },
+    });
+    const earlier = await tx.salesCreditNote.aggregate({
+      where: { invoiceId, status: 'posted' },
+      _sum: { total: true },
+    });
+    const left = sub(invoice.total.toFixed(), earlier._sum.total?.toFixed() ?? '0');
+    const amount = compare(unused, left) > 0 ? left : unused;
+    if (compare(amount, '0') <= 0) return;
+    const today = toDate(await companyDay(tx, ctx.tenantId));
+    const scope = deskScope(lease.branchId);
+    const doc = await this.creditNotes.createDraft(tx, ctx, scope, {
+      invoiceId,
+      date: today < invoice.date ? invoice.date : today,
+      reason: `إنهاء العقد ${lease.number} بتاريخ ${on}`,
+      lines: [{ invoiceLineNo: invoice.lines[0]!.lineNo, amount }],
+    });
+    const posted = await this.creditNotes.postOrSubmit(tx, ctx, scope, doc.id);
+    if (posted.status !== 'posted') {
+      throw new ConflictException({ code: 'CREDIT_NEEDS_APPROVAL' });
+    }
+  }
+
+  /** Takes back what was collected on a period and takes again only what the days used cost. */
+  private async shrinkCollections(
+    tx: TenantTx,
+    ctx: Ctx,
+    lease: { id: string; ownerId: string | null; branchId: string; number: string },
+    row: { id: string; seq: number },
+    keep: string,
+  ) {
+    await lockOwner(tx, lease.ownerId!);
+    const taken = await tx.reCollection.findMany({
+      where: { installmentId: row.id, reversedAt: null },
+      orderBy: { createdAt: 'asc' },
+    });
+    const today = toDate(await companyDay(tx, ctx.tenantId));
+    for (const c of taken) await this.reverse(tx, ctx, c, today);
+    if (compare(keep, '0') > 0) {
+      const last = taken[taken.length - 1]!;
+      await this.collectForOwner(tx, ctx, lease, row, {
+        requestId: randomUUID(),
+        accountId: last.accountId,
+        amount: keep,
+        date: today,
+        feePercent: last.feePercent.toFixed(),
+      });
+    }
   }
 }

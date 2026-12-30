@@ -228,4 +228,20 @@ export const realEstate: Dictionary = {
   'بدأ العقد؛ أنهِه بدل إلغائه.': 'The contract has started; end it instead of cancelling.',
   'على العقد فواتير أو تحصيلات أو مبلغ ضمان مستلم؛ ألغها أو ردّها أولًا.':
     'The contract has invoices, collections or a deposit received; reverse or refund them first.',
+  'محاسبة الفترة الحالية على الأيام المستخدمة فقط':
+    'Charge the current period for the days used only',
+  'غرامة الإنهاء المبكر شاملة الضريبة (اختياري)':
+    'Early termination penalty, tax included (optional)',
+  'يسقط عن المستأجر {amount}': 'The tenant no longer owes {amount}',
+  'أقساط ملغاة: {n}': 'Instalments cancelled: {n}',
+  'يصدر إشعار دائن على الفواتير بمبلغ {amount}':
+    'A credit note of {amount} is raised on the invoices',
+  'يُرد للمستأجر من التحصيل {amount}': '{amount} of the collections is returned to the tenant',
+  'أقساط مفوترة أو محصلة مقدمًا تبقى كما هي: {n}':
+    'Instalments billed or collected ahead stay as they are: {n}',
+  'مبلغ الضمان المحفوظ {amount}؛ ردّه أو اخصم منه من صفحة العقد.':
+    'The deposit held is {amount}; return it or deduct from it on the contract page.',
+  'غرامة الإنهاء': 'Early termination penalty',
+  'تمنع سياسة الاعتماد في الشركة إصدار الإشعار الدائن.':
+    "The company's approval policy does not allow raising the credit note.",
 };

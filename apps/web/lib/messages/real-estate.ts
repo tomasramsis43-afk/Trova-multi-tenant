@@ -45,5 +45,6 @@ export const REAL_ESTATE_ERRORS: Record<string, string> = {
   NO_INSTALLMENTS_TO_CHANGE: 'لا توجد أقساط من هذا التاريخ لم تُفوتر ولم يُحصَّل منها شيء.',
   LEASE_STARTED: 'بدأ العقد؛ أنهِه بدل إلغائه.',
   LEASE_HAS_MONEY: 'على العقد فواتير أو تحصيلات أو مبلغ ضمان مستلم؛ ألغها أو ردّها أولًا.',
+  CREDIT_NEEDS_APPROVAL: 'تمنع سياسة الاعتماد في الشركة إصدار الإشعار الدائن.',
   CHART_GROUP_MISSING: 'دليل الحسابات ناقص مجموعة الالتزامات المتداولة.',
 };

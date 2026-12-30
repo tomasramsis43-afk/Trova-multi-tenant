@@ -109,7 +109,15 @@ const ListQuery = z.strictObject({
 });
 const DueQuery = z.strictObject({ days: z.coerce.number().int().min(0).max(365).default(30) });
 const IncomeQuery = z.strictObject({ from: DateOnly.optional(), to: DateOnly.optional() });
-const EndBody = z.strictObject({ date: DateOnly });
+const EndBody = z.strictObject({
+  date: DateOnly,
+  prorate: z.boolean().optional(),
+  fee: money.optional(),
+});
+const EndPreviewQuery = z.strictObject({
+  date: DateOnly,
+  prorate: z.enum(['true', 'false']).default('false'),
+});
 const CollectBody = z.strictObject({
   requestId: uuid,
   accountId: uuid,
@@ -466,8 +474,20 @@ export class RealEstateController {
     @Body(new ZodPipe(EndBody)) body: z.infer<typeof EndBody>,
   ) {
     const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.leases.end(tx, ctxOf(req), scope, id, body));
+  }
+
+  @Get('leases/:id/end-preview')
+  @RequirePermission('realestate.leases.manage')
+  @BranchScoped()
+  endPreview(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query(new ZodPipe(EndPreviewQuery)) q: z.infer<typeof EndPreviewQuery>,
+  ) {
+    const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) =>
-      this.leases.end(tx, ctxOf(req), scope, id, body.date),
+      this.leases.endPreview(tx, scope, id, { date: q.date, prorate: q.prorate === 'true' }),
     );
   }
 

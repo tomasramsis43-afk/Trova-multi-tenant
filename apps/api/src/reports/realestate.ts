@@ -61,7 +61,7 @@ const RENT_DUES = (q: ReportInput) => Prisma.sql`(
     ) m ON true
    WHERE i.source = 'lease' AND NOT i.cancelled AND ${q.inBranch(Prisma.sql`i.branch_id`)}
      -- Time after a contract ended that nothing was billed or collected for is not owed.
-     AND NOT (l.status = 'ended' AND i.period_from > l.ended_on AND b.open IS NULL
+     AND NOT (l.status = 'ended' AND coalesce(i.period_from > l.ended_on, false) AND b.open IS NULL
               AND coalesce(m.paid, 0) = 0)
 )`;
 
