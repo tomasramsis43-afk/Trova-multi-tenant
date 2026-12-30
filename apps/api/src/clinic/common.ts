@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { AuthzService } from '../authz/authz.service.js';
 import type { AuthzRequest } from '../authz/permission.guard.js';
 import { writeAudit } from '../common/audit.js';
@@ -53,6 +53,13 @@ export const CLINIC_STAFF = [
   'clinic.blood.manage',
   'clinic.sterilization.manage',
 ] as const;
+
+/** A merged file is empty: reading it would show a patient with no history. */
+export async function expectNotMerged(tx: TenantTx, patientId: string): Promise<void> {
+  if (await tx.clinicPatient.count({ where: { id: patientId, mergedIntoId: { not: null } } })) {
+    throw new ConflictException({ code: 'PATIENT_MERGED' });
+  }
+}
 
 /** Allergies, chronic conditions and medical notes. */
 export const seesRecords = (req: AuthzRequest): boolean => may(req, 'clinic.records.view');

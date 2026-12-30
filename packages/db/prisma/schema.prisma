@@ -4852,11 +4852,38 @@ model ClinicPatient {
 
   bloodGroups ClinicBloodGroup[]
   bloodRequests ClinicBloodRequest[]
+  /// Set once this file was merged into another: it is frozen and takes no new records.
+  mergedIntoId String?        @map("merged_into_id") @db.Uuid
+  mergedInto   ClinicPatient? @relation("MergedInto", fields: [tenantId, mergedIntoId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patients_merged_fkey")
+  mergedFrom   ClinicPatient[] @relation("MergedInto")
+  mergesKept   ClinicPatientMerge[] @relation("MergeKept")
+  mergesAway   ClinicPatientMerge[] @relation("MergeAway")
+
   @@unique([tenantId, id])
   @@unique([tenantId, fileNo])
   @@unique([tenantId, nationalId])
   @@index([tenantId, phone])
+  @@index([tenantId, mergedIntoId], map: "clinic_patients_merged_idx")
   @@map("clinic_patients")
+}
+
+/// Who merged which file into which, why, what the files held and what moved. Never edited.
+model ClinicPatientMerge {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  tenantId  String        @map("tenant_id") @db.Uuid
+  keptId    String        @map("kept_id") @db.Uuid
+  mergedId  String        @map("merged_id") @db.Uuid
+  reason    String
+  details   Json
+  createdBy String        @map("created_by") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  kept      ClinicPatient @relation("MergeKept", fields: [tenantId, keptId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patient_merges_kept_fkey")
+  merged    ClinicPatient @relation("MergeAway", fields: [tenantId, mergedId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "clinic_patient_merges_merged_fkey")
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, mergedId], map: "clinic_patient_merges_merged_key")
+  @@index([tenantId, keptId], map: "clinic_patient_merges_kept_idx")
+  @@map("clinic_patient_merges")
 }
 
 model Booking {

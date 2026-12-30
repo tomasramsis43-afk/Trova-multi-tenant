@@ -26,6 +26,27 @@ const TRANSIENT_KINDS = new Set([
   'SocketTimeout',
 ]);
 
+const WRITE_CONFLICT_CODES = new Set(['P2034', '40001', '40P01']);
+
+/** The database gave up one of two transactions that were in each other's way. */
+export function isWriteConflict(err: unknown): boolean {
+  let e = err;
+  for (let depth = 0; depth < 4 && typeof e === 'object' && e !== null; depth++) {
+    const x = e as {
+      code?: unknown;
+      kind?: unknown;
+      originalCode?: unknown;
+      cause?: unknown;
+      meta?: { driverAdapterError?: unknown };
+    };
+    if (WRITE_CONFLICT_CODES.has(String(x.code))) return true;
+    if (WRITE_CONFLICT_CODES.has(String(x.originalCode))) return true;
+    if (x.kind === 'TransactionWriteConflict') return true;
+    e = x.meta?.driverAdapterError ?? x.cause;
+  }
+  return false;
+}
+
 /** Worth trying again unchanged? A transaction that ran out of time is not: it would again. */
 export function isTransientDbError(err: unknown): boolean {
   let e = err;

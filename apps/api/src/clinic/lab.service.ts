@@ -8,7 +8,7 @@ import {
 import type { TenantTx } from '@trova/db';
 import { liveInvoices } from '../projects/billed.js';
 import { loginName } from '../auth/staff.js';
-import { audit, companyDateOf, isDuplicate, type Ctx } from './common.js';
+import { audit, companyDateOf, isDuplicate, type Ctx, expectNotMerged } from './common.js';
 import {
   ageInDays,
   badBounds,
@@ -297,6 +297,7 @@ export class LabService {
     if (!(await tx.clinicPatient.count({ where: { id: patientId } }))) {
       throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
     }
+    await expectNotMerged(tx, patientId);
     await audit(tx, ctx, 'order.view', 'clinic_patient', patientId);
     return this.views(tx, { patientId }, 'desc', 100);
   }

@@ -2064,4 +2064,81 @@ export const clinic: Dictionary = {
   'سُحبت هذه الدورة لفشل المؤشر الحيوي لدورة أخرى على الجهاز نفسه.':
     "This cycle was recalled because another cycle's biological indicator failed on the same sterilizer.",
   'سُحبت معها دورات لم يثبت تعقيمها: {list}': 'Unproven cycles recalled with it: {list}',
+  'فصيلة الدم المدوّنة': 'Written blood group',
+  'طلبات الفحوص والخدمات': 'Test and service orders',
+  'حالات الطوارئ': 'Emergency cases',
+  الإقرارات: 'Consents',
+  'التحويلات بين الأطباء': 'Referrals between doctors',
+  'تأكيدات فصيلة الدم': 'Blood group confirmations',
+  'طلبات الدم': 'Blood requests',
+  'مطالبات الكشف': 'Visit claims',
+  'مطالبات الفحوص والإقامة': 'Test and stay claims',
+  'طلبات موافقة التأمين': 'Insurer approval requests',
+  'طلبات المواعيد من الموقع': 'Online appointment requests',
+  'بلاغات الحوادث': 'Incident reports',
+  'رقما الهوية مختلفان، وتأكدت أن الملفين للمريض نفسه.':
+    'The national ids differ, and I have made sure both files are the same patient.',
+  'تاريخا الميلاد مختلفان، وتأكدت أن الملفين للمريض نفسه.':
+    'The birth dates differ, and I have made sure both files are the same patient.',
+  'النوع مختلف بين الملفين، وتأكدت أنهما للمريض نفسه.':
+    'The gender differs between the files, and I have made sure both are the same patient.',
+  'الفصيلة المدوّنة المختارة تخالف الفصيلة المؤكدة في بنك الدم، وأريد إبقاءها.':
+    'The written group chosen differs from the group the blood bank confirmed, and I want to keep it.',
+  'الملف الباقي موقوف، وسيظل موقوفًا بعد الدمج.':
+    'The kept file is deactivated, and stays so after the merge.',
+  'رقم الهوية نفسه': 'Same national id',
+  'الاسم وتاريخ الميلاد': 'Name and birth date',
+  'رقم الجوال نفسه': 'Same mobile number',
+  'دمج ملف مكرر': 'Merge a duplicate file',
+  'اختر الملف المكرر. سيبقى الملف {no} ويُنقل إليه كل ما في الملف الآخر.':
+    'Choose the duplicate file. File {no} stays, and everything on the other file moves to it.',
+  'ملفات يُحتمل أنها للمريض نفسه': 'Files that may be the same patient',
+  'لم يُعثر على ملف مشابه. ابحث عنه.': 'No similar file found. Search for it.',
+  'بحث بالاسم أو الجوال أو رقم الملف': 'Search by name, mobile or file number',
+  'مقارنة الملفين': 'Compare the two files',
+  'ملف آخر': 'Another file',
+  'دمج الملفين': 'Merge the files',
+  'يبقى الملف {kept}، ويُدمج فيه الملف {merged}.':
+    'File {kept} stays, and file {merged} is merged into it.',
+  'لا يمكن الدمج الآن.': 'The files cannot be merged now.',
+  'في الملفين موعدان عند الطبيب نفسه في يوم واحد. راجعهما بعد الدمج.':
+    'The files hold two appointments with one doctor on one day. Check them after merging.',
+  'يُجمع من الملفين دون حذف': 'Combined from both files, nothing removed',
+  'ما يُنقل من الملف المكرر': 'What moves from the duplicate file',
+  'لا توجد سجلات في الملف المكرر.': 'The duplicate file has no records.',
+  'اختر أعلاه القيمة التي تبقى في كل حقل مختلف بين الملفين.':
+    'Above, choose which value stays for each field that differs.',
+  'لا يمكن التراجع عن الدمج.': 'A merge cannot be undone.',
+  'الفواتير والقيود والمطالبات السابقة تبقى بمبالغها كما هي.':
+    'Earlier invoices, entries and claims keep their amounts.',
+  'سبب الدمج': 'Reason for merging',
+  'للتأكيد، اكتب رقم الملف الباقي {no}': 'To confirm, type the number of the kept file {no}',
+  'سجل الدمج': 'Merge log',
+  'الملف {from} في الملف {into}': 'File {from} into file {into}',
+  'بيانات الملف المكرر قبل الدمج': 'The duplicate file before the merge',
+  'ملفات دُمجت فيه': 'Files merged into it',
+  '، ': ', ',
+  'دُمج هذا الملف في ملف آخر. ابحث عن المريض وافتح ملفه الباقي.':
+    'This file was merged into another. Search for the patient and open the kept file.',
+  'تغيّر ملف المريض منذ فتحته. أغلق النافذة وافتحها من جديد ثم أعد التعديل.':
+    'The patient file changed since you opened it. Close the window, open it again and redo the edit.',
+  'التأمين مختلف بين الملفين، وفي الملف المكرر خدمات لم تُفوتر أو موافقات تأمين مفتوحة. ما لم يُفوتر يُحسب بعد الدمج على تأمين الملف الباقي كما تختاره، فحصّله أو راجع الموافقات قبل الدمج.':
+    'The two files have different insurance, and the duplicate has unbilled services or open approvals. Anything unbilled is charged after the merge to the insurance you keep, so collect it or check the approvals before merging.',
+  'اختر ملفًا غير الملف المفتوح.': 'Choose a file other than the open one.',
+  'فصيلتا الدم المؤكدتان في الملفين مختلفتان. يعيد بنك الدم الفحص ويؤكد الفصيلة الصحيحة في الملف الخاطئ، ثم يُعاد الدمج.':
+    'The confirmed blood groups of the two files differ. The blood bank tests again and confirms the right group on the wrong file, then merge again.',
+  'في كل من الملفين إقامة قائمة. أنهِ إحداهما قبل الدمج.':
+    'Both files have an open admission. End one before merging.',
+  'في كل من الملفين حالة طوارئ مفتوحة. أغلق إحداهما قبل الدمج.':
+    'Both files have an open emergency case. Close one before merging.',
+  'أحد الملفين في القسم الداخلي وللآخر حالة طوارئ مفتوحة. أغلق حالة الطوارئ أو أنهِ الإقامة قبل الدمج.':
+    'One file is an inpatient and the other has an open emergency case. Close the case or end the stay before merging.',
+  'الجرعة نفسها مسجلة في الملفين. ألغِ أحد السجلين من التطعيمات قبل الدمج.':
+    'The same dose is recorded on both files. Void one of the two records under immunizations before merging.',
+  'تغيّر أحد الملفين بعد المقارنة. راجعه واختر من جديد.':
+    'One of the files changed after they were compared. Review it and choose again.',
+  'رقم الملف المكتوب لا يطابق الملف الباقي.': 'The file number typed does not match the kept file.',
+  'اختر القيمة التي تبقى في كل حقل مختلف.': 'Choose the value to keep in every field that differs.',
+  'أكّد الاختلافات بين الملفين قبل الدمج.':
+    'Confirm the differences between the files before merging.',
 };

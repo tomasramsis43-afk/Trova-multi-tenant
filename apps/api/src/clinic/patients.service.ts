@@ -67,16 +67,17 @@ const basic = (p: {
 @Injectable()
 export class PatientsService {
   async list(tx: TenantTx, q: { q?: string; limit: number; offset: number }) {
-    const where: Prisma.ClinicPatientWhereInput = q.q
-      ? {
-          OR: [
-            { name: { contains: q.q, mode: 'insensitive' } },
-            { phone: { contains: q.q } },
-            { nationalId: { contains: q.q } },
-            { fileNo: { contains: q.q, mode: 'insensitive' } },
-          ],
-        }
-      : {};
+    const matching = (text: string): Prisma.ClinicPatientWhereInput[] => [
+      { name: { contains: text, mode: 'insensitive' } },
+      { phone: { contains: text } },
+      { nationalId: { contains: text } },
+      { fileNo: { contains: text, mode: 'insensitive' } },
+    ];
+    // Merged files are never listed; what was on them finds the file that was kept.
+    const where: Prisma.ClinicPatientWhereInput = {
+      mergedIntoId: null,
+      ...(q.q ? { OR: [...matching(q.q), { mergedFrom: { some: { OR: matching(q.q) } } }] } : {}),
+    };
     const [rows, total] = await Promise.all([
       tx.clinicPatient.findMany({
         where,
@@ -97,9 +98,27 @@ export class PatientsService {
   ) {
     const p = await tx.clinicPatient.findUnique({
       where: { id },
-      include: { insurer: { select: { name: true } } },
+      include: {
+        insurer: { select: { name: true } },
+        mergedInto: { select: { id: true, fileNo: true } },
+        mergedFrom: { select: { fileNo: true }, orderBy: { fileNo: 'asc' } },
+      },
     });
     if (!p) throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
+    // Nothing is left on a merged file: the caller is sent to the kept one.
+    if (p.mergedInto) {
+      return {
+        ...basic(p),
+        mergedInto: p.mergedInto,
+        mergedFiles: [],
+        nationalId: null,
+        address: null,
+        emergencyContact: null,
+        insurance: null,
+        medical: null,
+        appointments: [],
+      };
+    }
     const history = await tx.booking.findMany({
       where: { patientId: id, ...(visits ? {} : { id: { in: [] } }) },
       include: {
@@ -119,6 +138,10 @@ export class PatientsService {
     if (medical) await audit(tx, ctx, 'patient.view_medical', 'clinic_patient', id);
     return {
       ...basic(p),
+      mergedInto: null,
+      mergedFiles: p.mergedFrom.map((f) => f.fileNo),
+      // The version an edit was made from: sent back with it.
+      updatedAt: p.updatedAt.toISOString(),
       nationalId: p.nationalId,
       address: p.address,
       emergencyContact: p.emergencyContact,
@@ -182,12 +205,24 @@ export class PatientsService {
     }
   }
 
-  async update(tx: TenantTx, ctx: Ctx, id: string, input: PatientInput): Promise<void> {
+  async update(
+    tx: TenantTx,
+    ctx: Ctx,
+    id: string,
+    { expectedUpdatedAt, ...input }: PatientInput & { expectedUpdatedAt?: string },
+  ): Promise<void> {
+    // A merge or another edit running now is waited for, and then read.
+    await tx.$executeRaw`SELECT 1 FROM clinic_patients WHERE id = ${id}::uuid FOR UPDATE`;
     const before = await tx.clinicPatient.findUnique({
       where: { id },
-      select: { insurerId: true },
+      select: { insurerId: true, updatedAt: true, mergedIntoId: true },
     });
     if (!before) throw new NotFoundException({ code: 'PATIENT_NOT_FOUND' });
+    if (before.mergedIntoId) throw new ConflictException({ code: 'PATIENT_MERGED' });
+    // Saving what was typed over an older file would drop what was added to it since.
+    if (expectedUpdatedAt && Date.parse(expectedUpdatedAt) !== before.updatedAt.getTime()) {
+      throw new ConflictException({ code: 'PATIENT_CHANGED' });
+    }
     // One insurer's member number and share never follow the patient to another.
     if (input.insurerId !== undefined && input.insurerId !== before.insurerId) {
       const gone = input.insurerId === null;
