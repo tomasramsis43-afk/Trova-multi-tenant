@@ -55,7 +55,7 @@ export class StorageLocationsController {
   }
 
   @Get()
-  @RequirePermission('inventory.items.view')
+  @RequirePermission('inventory.counts.view')
   @BranchScoped()
   async list(
     @Req() req: AuthzRequest,
