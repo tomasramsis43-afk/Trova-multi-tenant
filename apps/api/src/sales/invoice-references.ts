@@ -43,6 +43,7 @@ export const INVOICE_REFERENCES = {
   'pharmacy_patient_sales.invoice_id': 'feature',
   'installments.invoice_id': 'feature',
   're_sales.invoice_id': 'feature',
+  'sales_installment_plans.invoice_id': 'feature',
   're_owner_moves.invoice_id': 'feature',
   'htl_reservations.invoice_id': 'feature',
   'htl_rent_invoices.invoice_id': 'feature',

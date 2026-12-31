@@ -1951,6 +1951,9 @@ describe('everything that did not opt in', () => {
     expect(marked.sort()).toEqual(
       [
         'scoped CreditNotesController.create',
+        ...['collect', 'create', 'due', 'get', 'list'].map(
+          (n) => `scoped InstallmentSalesController.${n}`,
+        ),
         'scoped CreditNotesController.list',
         'scoped CreditNotesController.one',
         'scoped CreditNotesController.post',
