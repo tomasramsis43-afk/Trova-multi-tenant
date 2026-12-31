@@ -347,7 +347,7 @@ export class InstallmentSalesService {
     if (plan.cancelled) throw new ConflictException({ code: 'INSTALLMENT_CANCELLED' });
     const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
     if (
-      !exact(input.amount, currencyDecimals(baseCurrency)) ||
+      compare(roundToCurrency(input.amount, baseCurrency), input.amount) !== 0 ||
       compare(input.amount, '0') <= 0 ||
       compare(input.amount, plan.open) > 0
     ) {
