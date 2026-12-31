@@ -104,6 +104,37 @@ export class StayMoneyService {
     return compare(left, '0') > 0;
   }
 
+  /** Sets the money held for a stay against one of its invoices, as far as that invoice is open. */
+  private async applyHeld(
+    tx: TenantTx,
+    ctx: Ctx,
+    scope: BranchScope,
+    r: Reservation,
+    invoiceId: string,
+  ) {
+    let open = await this.owed(tx, invoiceId);
+    for (const h of await this.held(tx, r.id)) {
+      if (h.customerId !== r.customerId) continue;
+      const part = compare(h.left, open) > 0 ? open : h.left;
+      if (compare(part, '0') <= 0) continue;
+      await this.receipts.allocate(tx, ctx, scope, h.receiptId, [{ invoiceId, amount: part }]);
+      open = sub(open, part);
+    }
+  }
+
+  /** Money held goes to the months of rent still open, oldest first. */
+  private async applyToRent(tx: TenantTx, ctx: Ctx, r: Reservation) {
+    if (!r.monthlyRate) return;
+    const rows = await tx.htlRentInvoice.findMany({
+      where: { reservationId: r.id },
+      orderBy: { fromDay: 'asc' },
+      select: { invoiceId: true },
+    });
+    for (const row of rows) {
+      await this.applyHeld(tx, ctx, deskScope(r.branchId), r, row.invoiceId);
+    }
+  }
+
   private async rates(tx: TenantTx, r: Reservation, departure: Date): Promise<string[]> {
     const stored = r.nightRates as NightRates | null;
     const room = await tx.htlRoom.findUniqueOrThrow({
@@ -460,6 +491,7 @@ export class StayMoneyService {
         receiptId: receipt.id,
         amount: input.amount,
       });
+      await this.applyToRent(tx, ctx, r);
     }
     return { receiptId: receipt.id, number: receipt.number };
   }
@@ -747,6 +779,7 @@ export class StayMoneyService {
     if (isZero(expected)) {
       // Rent invoiced to the end and no extras: the guest leaves with nothing left to invoice.
       if (compare(input.amount, '0') !== 0) throw new ConflictException({ code: 'STAY_CHANGED' });
+      for (const s of stays) await this.applyToRent(tx, ctx, s.r);
       await this.depart(tx, ctx, stays, null, { total: '0', paid: '0', onAccount: '0' });
       return { invoiceId: null, receiptId: null };
     }
@@ -797,6 +830,7 @@ export class StayMoneyService {
       });
       receiptId = receipt.id;
     }
+    for (const s of stays) await this.applyToRent(tx, ctx, s.r);
     await this.depart(tx, ctx, stays, draft.id, {
       total: invoiceTotal,
       paid: input.amount,
@@ -816,8 +850,13 @@ export class StayMoneyService {
     for (const { r, departure } of stays) {
       // A listed booking keeps the nights that were billed, so reports read them as invoiced.
       let nightRates: NightRates | undefined;
+      let left = departure;
       if (r.monthlyRate) {
-        nightRates = rentNights(r.monthlyRate.toFixed(), r.arrival, departure);
+        const today = toDate(await companyDay(tx, ctx.tenantId));
+        const earliest = plusDays(r.arrival, 1);
+        const now = today > earliest ? today : earliest;
+        if (now < left) left = now;
+        nightRates = rentNights(r.monthlyRate.toFixed(), r.arrival, left);
       } else if (r.nightRates) {
         const { typeId } = await tx.htlRoom.findUniqueOrThrow({
           where: { id: r.roomId },
@@ -836,7 +875,7 @@ export class StayMoneyService {
         data: {
           status: 'checked_out',
           checkedOutAt: new Date(),
-          departure,
+          departure: left,
           invoiceId,
           ...(nightRates ? { nightRates } : {}),
         },
@@ -904,8 +943,17 @@ export class StayMoneyService {
             ]),
       ],
     });
-    // Nothing is paid now: the whole of it counts against the credit limit.
-    const posted = await this.invoices.postOrSubmit(tx, ctx, own, doc.id, '0');
+    // Only an advance counts as paid now: the rest goes against the credit limit.
+    const { total } = await tx.salesInvoice.findUniqueOrThrow({
+      where: { id: doc.id },
+      select: { total: true },
+    });
+    const advance = add(
+      '0',
+      ...(await this.held(tx, id)).filter((h) => h.customerId === r.customerId).map((h) => h.left),
+    );
+    const paid = compare(advance, total.toFixed()) > 0 ? total.toFixed() : advance;
+    const posted = await this.invoices.postOrSubmit(tx, ctx, own, doc.id, paid);
     if (posted.status !== 'posted') throw new ConflictException({ code: 'FEE_NEEDS_APPROVAL' });
     await tx.htlRentInvoice.create({
       data: {
@@ -917,6 +965,7 @@ export class StayMoneyService {
       },
       select: { id: true },
     });
+    await this.applyHeld(tx, ctx, own, r, doc.id);
     await tx.htlReservation.update({
       where: { id },
       data: { billedUntil: to },

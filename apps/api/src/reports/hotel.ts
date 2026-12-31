@@ -264,6 +264,7 @@ interface InHouse {
   billed: string | null;
   charges: { qty: string; unitPrice: string }[];
   held: string;
+  rentOpen: string;
 }
 
 const inHouse: ReportDef = {
@@ -282,7 +283,7 @@ const inHouse: ReportDef = {
              greatest(s.departure, ${q.today}::date) - s.arrival AS nights,
              s.nightly_rate::text AS rate, s.night_rates AS "nightRates", m.type_id AS "typeId",
              s.monthly_rate::text AS monthly, to_char(s.billed_until, 'YYYY-MM-DD') AS billed,
-             x.charges, h.held::text AS held
+             x.charges, h.held::text AS held, o.open::text AS "rentOpen"
         FROM htl_reservations s
         JOIN htl_rooms m ON m.tenant_id = s.tenant_id AND m.id = s.room_id
         JOIN customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id
@@ -308,13 +309,21 @@ const inHouse: ReportDef = {
              AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v
                               WHERE v.tenant_id = r.tenant_id AND v.receipt_id = r.id)
         ) h
+        CROSS JOIN LATERAL (
+          SELECT coalesce(sum(b.open), 0) AS open
+            FROM htl_rent_invoices t
+            JOIN sales_invoices i ON i.tenant_id = t.tenant_id AND i.status = 'posted'
+             AND (i.id = t.invoice_id OR i.corrects_invoice_id = t.invoice_id)
+            JOIN ${BILLS} b ON b.id = i.id
+           WHERE t.tenant_id = s.tenant_id AND t.reservation_id = s.id
+        ) o
        WHERE s.status = 'checked_in' AND ${q.inBranch(Prisma.sql`s.branch_id`)}
        ORDER BY length(m.number), m.number
        LIMIT 5001`;
     const settings = await q.tx.htlSettings.findFirst();
     const list = await priceList(q.tx);
     const rows: Row[] = stays.map(
-      ({ rate, nightRates, typeId, monthly, billed, charges, held, ...stay }) => {
+      ({ rate, nightRates, typeId, monthly, billed, charges, held, rentOpen, ...stay }) => {
         const arrival = new Date(`${stay.arrival}T00:00:00Z`);
         const bill = billOf({
           // Rent already invoiced is not billed again.
@@ -345,7 +354,8 @@ const inHouse: ReportDef = {
           ...stay,
           bill: bill.total,
           held: add('0', held),
-          balance: sub(bill.total, held),
+          // Months invoiced and not paid are owed beside what is not invoiced yet.
+          balance: add(sub(bill.total, held), rentOpen),
         };
       },
     );

@@ -241,4 +241,5 @@ export const hotel: Dictionary = {
     'Rent has been invoiced: the price, the tax and an earlier departure cannot change.',
   'لا يمكن تحويل الحجز بين السعر الليلي والإيجار الشهري.':
     'A booking cannot switch between nightly price and monthly rent.',
+  'فواتير إيجار غير محصلة: {amount}': 'Unpaid rent invoices: {amount}',
 };

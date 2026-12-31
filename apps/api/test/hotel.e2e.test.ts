@@ -693,6 +693,36 @@ describe('monthly rent', () => {
     expect(total).toBe(6000);
   });
 
+  it('sets an advance against the rent and records the day the tenant leaves', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const id = await monthly(x, after(2));
+    const pay = (amount: string) =>
+      send(c.s, 'post', `/v1/hotel/reservations/${id}/payments`, {
+        requestId: randomUUID(),
+        accountId: x.cash,
+        amount,
+      }).expect(201);
+    await pay('1000');
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(201);
+    expect(await folio(c, id)).toMatchObject({ deposits: '0', rent: [{ owed: '2000' }] });
+    // Money taken later pays the open month at once.
+    await pay('500');
+    expect(await folio(c, id)).toMatchObject({ deposits: '0', rent: [{ owed: '1500' }] });
+    const house = (await get(c.s, '/v1/reports/hotel-in-house').expect(200)).body.rows;
+    expect(Number(house[0].balance)).toBe(4500);
+
+    // Leaving inside the invoiced month: the month stays billed, the room is free from today.
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: after(1),
+      total: '0.00',
+      amount: '0',
+    }).expect(200);
+    expect((await folio(c, id)).departure).toBe(day(1));
+  });
+
   it('lets a tenant leave with nothing left to invoice', async () => {
     const x = await setup();
     const { c } = x;

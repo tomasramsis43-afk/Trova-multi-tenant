@@ -328,6 +328,7 @@ export function CheckoutDialog({
   const accounts = options.branches.find((b) => b.id === stay.branchId)?.accounts ?? [];
   const [accountId, setAccount] = useState(accounts[0]?.id ?? '');
   const [onAccount, setOnAccount] = useState(false);
+  const rentOwed = (stay.rent ?? []).reduce((sum, r) => sum + Number(r.owed), 0);
   const rest = Math.max(0, Number(bill.total) - Number(stay.deposits)).toFixed(2);
   const [amount, setAmount] = useState<string | null>(null);
   const value = latin(amount ?? '0');
@@ -363,6 +364,14 @@ export function CheckoutDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
+      {rentOwed > 0 ? (
+        <Alert
+          tone="bad"
+          title={tr('فواتير إيجار غير محصلة: {amount}', {
+            amount: formatAmount(rentOwed.toFixed(2)),
+          })}
+        />
+      ) : null}
       {early ? (
         <label className="t-row">
           <input
