@@ -14,6 +14,7 @@ export function Header({
   pages,
   contact,
   appointments,
+  booking,
 }: {
   slug: string;
   name: string;
@@ -22,6 +23,7 @@ export function Header({
   pages: { slug: string; title: string }[];
   contact: boolean;
   appointments?: boolean | undefined;
+  booking?: boolean | undefined;
 }) {
   const path = usePathname();
   const cart = useCart(slug);
@@ -29,6 +31,7 @@ export function Header({
   const home = `/s/${slug}`;
   const logo = imageUrl(slug, logoId);
   const links = [
+    ...(booking ? [{ href: `${home}/booking`, label: 'احجز' }] : []),
     ...(appointments ? [{ href: `${home}/appointment`, label: 'طلب موعد' }] : []),
     ...(shop ? [{ href: `${home}/products`, label: 'المنتجات' }] : []),
     ...pages.map((p) => ({ href: `${home}/p/${p.slug}`, label: p.title })),

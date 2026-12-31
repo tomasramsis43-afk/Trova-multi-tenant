@@ -6222,6 +6222,8 @@ model HtlSettings {
   feeName       String? @map("fee_name")
   /// Nights priced as weekend nights: 0 = Sunday … 6 = Saturday.
   weekendDays   Int[]   @default([4, 5]) @map("weekend_days")
+  /// «احجز» on the company website, confirmed by the desk.
+  webBookings   Boolean @default(false) @map("web_bookings")
 
   @@map("htl_settings")
 }
@@ -8844,4 +8846,28 @@ model MfgStandardCost {
   @@unique([tenantId, id])
   @@index([tenantId, itemId, createdAt])
   @@map("mfg_standard_costs")
+}
+
+model HtlBookingRequest {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  name          String
+  phone         String
+  phoneKey      String    @map("phone_key")
+  typeId        String    @map("type_id") @db.Uuid
+  arrival       DateTime  @db.Date
+  departure     DateTime  @db.Date
+  guests        Int
+  note          String?
+  status        String    @default("pending")
+  reservationId String?   @map("reservation_id") @db.Uuid
+  declineReason String?   @map("decline_reason")
+  decidedBy     String?   @map("decided_by") @db.Uuid
+  decidedAt     DateTime? @map("decided_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, reservationId], map: "htl_booking_requests_reservation_key")
+  @@index([tenantId, status, createdAt], map: "htl_booking_requests_status_idx")
+  @@index([tenantId, phoneKey], map: "htl_booking_requests_phone_idx")
+  @@map("htl_booking_requests")
 }

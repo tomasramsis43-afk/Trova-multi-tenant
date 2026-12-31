@@ -1056,6 +1056,16 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['حجز', 'نزيل', 'booking'],
   },
   {
+    id: 'hotel-requests',
+    title: 'طلبات الحجز',
+    href: '/hotel/requests',
+    group: 'hotel',
+    anyOf: ['hotel.reservations.manage', 'hotel.rooms.manage'],
+    module: 'hotel',
+    alsoModule: 'website',
+    keywords: ['حجز من الموقع', 'طلب حجز', 'booking requests'],
+  },
+  {
     id: 'hotel-rooms',
     title: 'أنواع الغرف وأسعارها',
     href: '/hotel/rooms',

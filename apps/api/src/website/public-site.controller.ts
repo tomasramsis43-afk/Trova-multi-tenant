@@ -14,6 +14,7 @@ import type { Response } from 'express';
 import { z } from 'zod';
 import type { TenantTx } from '@trova/db';
 import { webRequestsOn } from '../clinic/requests.service.js';
+import { webBookingsOn } from '../hotel/requests.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { NotifyService } from '../notifications/notify.service.js';
@@ -83,6 +84,7 @@ export class PublicSiteController {
         social: s.social,
         contactForm: s.contactForm,
         appointments: await webRequestsOn(tx, site.modules, site.tenantId),
+        booking: await webBookingsOn(tx, site.modules, site.tenantId),
         legal: tenant,
         pages,
         shop: settings ? await shopFront(tx, site.tenantId, settings) : null,

@@ -197,6 +197,23 @@ export interface Group {
   inside: number;
 }
 
+export interface BookingRequest {
+  id: string;
+  status: 'pending' | 'confirmed' | 'declined';
+  name: string;
+  phone: string;
+  typeId: string;
+  type: string;
+  arrival: string;
+  departure: string;
+  guests: number;
+  note: string | null;
+  createdAt: string;
+  declineReason: string | null;
+  reservationId: string | null;
+  number: string | null;
+}
+
 export interface Goods {
   id: string;
   nameAr: string;

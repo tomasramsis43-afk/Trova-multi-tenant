@@ -242,4 +242,13 @@ export const hotel: Dictionary = {
   'لا يمكن تحويل الحجز بين السعر الليلي والإيجار الشهري.':
     'A booking cannot switch between nightly price and monthly rent.',
   'فواتير إيجار غير محصلة: {amount}': 'Unpaid rent invoices: {amount}',
+  'سبق البت في هذا الطلب.': 'This request has already been decided.',
+  'تأكيد طلب الحجز': 'Confirm booking request',
+  'ينتظر الرد': 'Waiting for a reply',
+  'طلبات الحجز': 'Booking requests',
+  'استقبال طلبات الحجز من الموقع': 'Accept booking requests from the website',
+  'تظهر أنواع الغرف وسعر الأيام المختارة في موقعك، ويصل كل طلب إلى الاستقبال لتأكيده.':
+    'Room types and the price of the chosen days show on your website; each request reaches the desk for confirmation.',
+  'طلب حجز': 'booking request',
+  'الطلب غير موجود.': 'Request not found.',
 };

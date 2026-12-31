@@ -22,6 +22,8 @@ export const HOTEL_ERRORS: Record<string, string> = {
   NO_RENT_DUE: 'لا يوجد إيجار مستحق الآن.',
   RENT_BILLED: 'صدرت فاتورة إيجار: لا يمكن تغيير السعر أو الضريبة أو تقصير المدة عنها.',
   PRICING_FIXED: 'لا يمكن تحويل الحجز بين السعر الليلي والإيجار الشهري.',
+  REQUEST_NOT_FOUND: 'الطلب غير موجود.',
+  REQUEST_DECIDED: 'سبق البت في هذا الطلب.',
   ROOM_TAKEN: 'الغرفة محجوزة في هذه الفترة.',
   RESERVATION_NOT_FOUND: 'الحجز غير موجود.',
   RESERVATION_CLOSED: 'أُغلق الحجز ولا يمكن تعديله.',

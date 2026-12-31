@@ -9,7 +9,7 @@ import { latin } from '../inventory/common';
 import { DialogButtons, useLoad } from '../purchases/common';
 import { type Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { HOTEL, SOURCES, type FreeRoom, type Options } from './data';
+import { HOTEL, SOURCES, type BookingRequest, type FreeRoom, type Options } from './data';
 import { isMoney, useSave } from './dialogs';
 import { GuestPicker } from './guest-picker';
 
@@ -21,6 +21,7 @@ export function BookDialog({
   options,
   customers,
   roomId,
+  request,
   onClose,
   onSaved,
 }: {
@@ -28,17 +29,24 @@ export function BookDialog({
   options: Options;
   customers: Customer[];
   roomId?: string;
+  /** A booking asked on the website, to be confirmed as a booking. */
+  request?: BookingRequest;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [arrival, setArrival] = useState(today);
-  const [departure, setDeparture] = useState(addDays(today, 1));
+  // A request asked for a day that has passed is booked from today.
+  const [arrival, setArrival] = useState(
+    request && request.arrival > today ? request.arrival : today,
+  );
+  const [departure, setDeparture] = useState(
+    request && request.departure > today ? request.departure : addDays(today, 1),
+  );
   const [room, setRoom] = useState(roomId ?? '');
   const [customerId, setCustomer] = useState('');
   const [rate, setRate] = useState('');
   const [taxCodeId, setTax] = useState(options.saleTaxId ?? options.taxCodes[0]?.id ?? '');
-  const [adults, setAdults] = useState('1');
-  const [notes, setNotes] = useState('');
+  const [adults, setAdults] = useState(String(request?.guests ?? 1));
+  const [notes, setNotes] = useState(request?.note ?? '');
   const [source, setSource] = useState('');
   const [monthly, setMonthly] = useState(false);
   const [rent, setRent] = useState('');
@@ -53,6 +61,10 @@ export function BookDialog({
     HOTEL_ERRORS,
   );
   const chosen = free.data?.find((r) => r.id === room);
+  // Rooms of the type the visitor asked for come first.
+  const rooms = [...(free.data ?? [])].sort(
+    (a, b) => Number(b.type === request?.type) - Number(a.type === request?.type),
+  );
   // Empty means the price list: each night at its own weekday or season price.
   const price = latin(rate);
   // A month's rent starts from the room type's price and may be agreed otherwise.
@@ -68,7 +80,7 @@ export function BookDialog({
 
   return (
     <Dialog
-      title={tr('حجز جديد')}
+      title={request ? tr('تأكيد طلب الحجز') : tr('حجز جديد')}
       onClose={onClose}
       footer={
         <DialogButtons
@@ -77,29 +89,39 @@ export function BookDialog({
           disabled={busy || !valid}
           onSave={() =>
             void save(() =>
-              api(`${HOTEL}/reservations`, {
-                method: 'POST',
-                body: {
-                  roomId: room,
-                  customerId,
-                  arrival,
-                  departure,
-                  ...(monthly
-                    ? { monthlyRate: rentText }
-                    : rate === ''
-                      ? {}
-                      : { nightlyRate: price }),
-                  source: source || null,
-                  taxCodeId,
-                  adults: Math.min(20, Math.max(1, Number(latin(adults)) || 1)),
-                  notes: notes.trim() || null,
+              api(
+                request
+                  ? `${HOTEL}/booking-requests/${request.id}/confirm`
+                  : `${HOTEL}/reservations`,
+                {
+                  method: 'POST',
+                  body: {
+                    roomId: room,
+                    customerId,
+                    arrival,
+                    departure,
+                    ...(monthly
+                      ? { monthlyRate: rentText }
+                      : rate === ''
+                        ? {}
+                        : { nightlyRate: price }),
+                    source: source || null,
+                    taxCodeId,
+                    adults: Math.min(20, Math.max(1, Number(latin(adults)) || 1)),
+                    notes: notes.trim() || null,
+                  },
                 },
-              }),
+              ),
             )
           }
         />
       }
     >
+      {request ? (
+        <p>
+          {request.name} · <bdi dir="ltr">{request.phone}</bdi> · {request.type}
+        </p>
+      ) : null}
       {options.taxCodes.length === 0 ? (
         <Alert tone="bad" title={tr('لا توجد رموز ضريبة. أضفها من إعدادات المبيعات.')} />
       ) : null}
@@ -120,7 +142,7 @@ export function BookDialog({
       />
       <SelectField label={tr('الغرفة')} value={room} onChange={(e) => setRoom(e.target.value)}>
         <option value="">{tr('اختر غرفة متاحة')}</option>
-        {(free.data ?? []).map((r) => (
+        {rooms.map((r) => (
           <option key={r.id} value={r.id}>
             {r.number} · {r.type} · {formatAmount(r.nightlyPrice)}
           </option>
@@ -165,18 +187,20 @@ export function BookDialog({
           ) : null}
         </>
       )}
-      <SelectField
-        label={tr('مصدر الحجز')}
-        value={source}
-        onChange={(e) => setSource(e.target.value)}
-      >
-        <option value="">{tr('غير محدد')}</option>
-        {SOURCES.map((s) => (
-          <option key={s} value={s}>
-            {tr(s)}
-          </option>
-        ))}
-      </SelectField>
+      {request ? null : (
+        <SelectField
+          label={tr('مصدر الحجز')}
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+        >
+          <option value="">{tr('غير محدد')}</option>
+          {SOURCES.map((s) => (
+            <option key={s} value={s}>
+              {tr(s)}
+            </option>
+          ))}
+        </SelectField>
+      )}
       <SelectField label={tr('الضريبة')} value={taxCodeId} onChange={(e) => setTax(e.target.value)}>
         {options.taxCodes.map((t) => (
           <option key={t.id} value={t.id}>

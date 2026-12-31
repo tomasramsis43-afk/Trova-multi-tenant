@@ -36,6 +36,7 @@ export const DONE: readonly string[] = [
   'components/hotel/dialogs.tsx',
   'components/hotel/book-dialog.tsx',
   'components/hotel/stay-dialogs.tsx',
+  'app/(app)/hotel/requests/page.tsx',
   'app/(app)/hotel/page.tsx',
   'app/(app)/hotel/reservations/page.tsx',
   'app/(app)/hotel/report/page.tsx',

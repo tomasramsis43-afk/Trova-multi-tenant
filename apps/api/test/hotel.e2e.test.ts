@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { RateLimiter } from '../src/common/rate-limiter.js';
 import { billOf } from '../src/hotel/common.js';
 import { addMonths, rentFor } from '../src/hotel/pricing.js';
 import {
+  app,
   company,
   get,
   member,
@@ -736,5 +739,137 @@ describe('monthly rent', () => {
       amount: '0',
     }).expect(200);
     expect(out.body.invoiceId).toBeNull();
+  });
+});
+
+describe('booking from the website', () => {
+  const anon = () => request(app.getHttpServer());
+  let seq = 0;
+
+  async function site() {
+    const x = await setup();
+    seq += 1;
+    const room = await x.room('101');
+    const slug = `hotel-${seq}-co`;
+    await send(x.c.s, 'put', '/v1/site', {
+      slug,
+      isPublished: true,
+      name: 'فندق',
+      tagline: null,
+      about: null,
+      accent: '#0f766e',
+      logoId: null,
+      coverId: null,
+      services: [],
+      phone: null,
+      whatsapp: null,
+      email: null,
+      address: null,
+      mapUrl: null,
+      hours: null,
+      social: {},
+      showLegal: false,
+      contactForm: true,
+    }).expect(200);
+    const base = `/v1/public/sites/${slug}`;
+    const on = (webBookings: boolean) =>
+      send(x.c.s, 'put', '/v1/hotel/booking-requests/settings', { webBookings }).expect(200);
+    const ask = (body: object = {}) => {
+      app.get(RateLimiter).clear();
+      return anon()
+        .post(`${base}/booking-requests`)
+        .send({
+          name: 'زائر',
+          phone: '0501234567',
+          typeId: x.type,
+          arrival: day(3),
+          departure: day(5),
+          guests: 2,
+          ...body,
+        });
+    };
+    const list = async () =>
+      (await get(x.c.s, '/v1/hotel/booking-requests').expect(200)).body as {
+        id: string;
+        status: string;
+        name: string;
+        number: string | null;
+      }[];
+    return { ...x, room, slug, base, on, ask, list };
+  }
+
+  it('is closed until the company switches it on', async () => {
+    const x = await site();
+    expect((await anon().get(x.base).expect(200)).body.booking).toBe(false);
+    await anon().get(`${x.base}/booking`).expect(404);
+    await x.ask().expect(404);
+    await x.on(true);
+    expect((await anon().get(x.base).expect(200)).body.booking).toBe(true);
+    const form = (
+      await anon()
+        .get(`${x.base}/booking?arrival=${day(3)}&departure=${day(5)}`)
+        .expect(200)
+    ).body;
+    expect(form.types).toMatchObject([{ id: x.type, available: true }]);
+    expect(Object.keys(form.types[0]).sort()).toEqual([
+      'available',
+      'id',
+      'maxGuests',
+      'name',
+      'total',
+    ]);
+    await anon()
+      .get(`${x.base}/booking?arrival=${day(-1)}&departure=${day(2)}`)
+      .expect(400);
+  });
+
+  it('turns a request into a booking once, and keeps a bot out', async () => {
+    const x = await site();
+    await x.on(true);
+    await x.ask({ website: 'http://spam' }).expect(201);
+    expect(await x.list()).toEqual([]);
+    await x.ask({ guests: 20 }).expect(400);
+    await x.ask({ departure: day(3) }).expect(400);
+    await x.ask().expect(201);
+    const [r] = await x.list();
+    expect(r).toMatchObject({ status: 'pending', name: 'زائر', number: null });
+    const body = {
+      roomId: x.room,
+      customerId: x.guest,
+      arrival: day(3),
+      departure: day(5),
+      taxCodeId: x.tax,
+    };
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/confirm`, body).expect(201);
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/confirm`, body).expect(409);
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/decline`, {
+      reason: 'لا',
+    }).expect(409);
+    const [done] = await x.list();
+    expect(done).toMatchObject({ status: 'confirmed' });
+    expect(done!.number).toBeTruthy();
+    // The one room of the type is now taken on those nights.
+    const form = (
+      await anon()
+        .get(`${x.base}/booking?arrival=${day(3)}&departure=${day(5)}`)
+        .expect(200)
+    ).body;
+    expect(form.types[0].available).toBe(false);
+  });
+
+  it('declines with a reason, and keeps each company to its own requests', async () => {
+    const x = await site();
+    await x.on(true);
+    await x.ask().expect(201);
+    const [r] = await x.list();
+    const other = await site();
+    await send(other.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/decline`, {
+      reason: 'لا',
+    }).expect(404);
+    expect(await other.list()).toEqual([]);
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/decline`, {
+      reason: 'ممتلئ',
+    }).expect(200);
+    expect((await x.list())[0]).toMatchObject({ status: 'declined' });
   });
 });

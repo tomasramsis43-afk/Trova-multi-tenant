@@ -49,9 +49,21 @@ export interface PublicSite {
   contactForm: boolean;
   /** «طلب موعد» is offered; missing on an older server. */
   appointments?: boolean;
+  /** «احجز» is offered; missing on an older server. */
+  booking?: boolean;
   legal: { legalName: string | null; crNumber: string | null; vatNumber: string | null } | null;
   pages: { slug: string; title: string }[];
   shop: { currency: string; categories: Category[]; featured: PublicProduct[] } | null;
+}
+
+export interface BookingChoices {
+  today: string;
+  last: string;
+  maxNights: number;
+  arrival: string;
+  departure: string;
+  currency: string;
+  types: { id: string; name: string; maxGuests: number; total: string; available: boolean }[];
 }
 
 export interface AppointmentChoices {
