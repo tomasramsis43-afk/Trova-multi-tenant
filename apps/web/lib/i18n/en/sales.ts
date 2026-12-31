@@ -513,4 +513,45 @@ export const sales: Dictionary = {
   'نوع الإشعار': 'Note type',
   'سيُخفَّض رصيد العميل بمبلغ {amount} {currency} دون إرجاع بضاعة. لا يمكن التراجع بعد الترحيل.':
     'The customer balance will be reduced by {amount} {currency} and no goods come back. This cannot be undone after posting.',
+  '{n} قسط، أولها {amount} في {date}': '{n} installments, the first {amount} on {date}',
+  'أقل من إجمالي الفاتورة': 'Less than the invoice total',
+  'أول قسط': 'First installment',
+  'أول قسط قبل تاريخ الفاتورة.': 'The first installment is before the invoice date.',
+  'أُلغيت الأقساط مع إلغاء الفاتورة.': 'The installments were cancelled with the invoice.',
+  'أُلغيت الفاتورة بإشعار دائن، ولا يستحق شيء بعد الآن.':
+    'The invoice was cancelled by a credit note; nothing more is due.',
+  'إجمالي الفاتورة': 'Invoice total',
+  'اتركها فارغة إن لم تكن هناك دفعة': 'Leave empty if there is no down payment',
+  'اسم الكفيل': 'Guarantor name',
+  'البيع بالتقسيط': 'Installment sales',
+  'الفاتورة تحتاج موافقة قبل الترحيل، فلا يمكن تقسيطها الآن.':
+    'The invoice needs approval before posting, so it cannot be split into installments now.',
+  'القسط القادم': 'Next installment',
+  الكفيل: 'Guarantor',
+  'المبلغ أكبر من المتبقي أو غير صحيح': 'The amount is above what is owed or invalid',
+  'المبلغ أكبر من المتبقي.': 'The amount is above what is owed.',
+  'المتبقي من القسط': 'Owed on the installment',
+  'المستحق خلال 7 أيام والمتأخر': 'Due within 7 days, and overdue',
+  'بيع بالتقسيط': 'Sell by installments',
+  'تاريخ الفاتورة بعد اليوم.': 'The invoice date is after today.',
+  'تحصيل قسط': 'Collect an installment',
+  'ترحيل الفاتورة وحفظ الأقساط': 'Post invoice and save installments',
+  تقسيط: 'installments',
+  'ثلاثة أشهر': 'Three months',
+  'جدول الأقساط': 'Installment schedule',
+  'جوال الكفيل': 'Guarantor mobile',
+  'رقم هوية الكفيل': 'Guarantor ID number',
+  'عقد التقسيط غير موجود.': 'The installment contract was not found.',
+  'عقود التقسيط': 'Installment contracts',
+  قسط: 'installment',
+  'لا توجد عقود تقسيط بعد': 'No installment contracts yet',
+  'لا يمكن تقسيط إشعار مدين أو فاتورة بعملة أجنبية.':
+    'A debit note or a foreign-currency invoice cannot be split into installments.',
+  'لزيادة مقابل التقسيط أضف سطر خدمة في الفاتورة أولًا.':
+    'To charge more for installments, add a service line to the invoice first.',
+  'ليست لديك صلاحية القبض في هذا الفرع، فاترك الدفعة المقدمة فارغة.':
+    'You may not receive money in this branch, so leave the down payment empty.',
+  'من 1 إلى 600': 'From 1 to 600',
+  'يبدأ البيع بالتقسيط من فاتورة مبيعات مسودة بزر «بيع بالتقسيط».':
+    'An installment sale starts from a draft sales invoice with the “Sell by installments” button.',
 };

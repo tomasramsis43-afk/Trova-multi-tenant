@@ -109,4 +109,13 @@ export const SALES_ERRORS: Record<string, string> = {
   MIXED_NOTE_LINES: 'المستند إما إرجاع بضاعة أو تخفيض سعر، ولا يجمع بينهما.',
   PRICE_NOTE_EXCEEDS_LINE: 'قيمة التخفيض أكبر من المتبقي من قيمة سطر الفاتورة.',
   FX_PRICE_NOTE_UNSUPPORTED: 'تخفيض السعر دون إرجاع بضاعة غير متاح لفاتورة بعملة أجنبية.',
+  PLAN_NOT_SUPPORTED: 'لا يمكن تقسيط إشعار مدين أو فاتورة بعملة أجنبية.',
+  PLAN_NOT_FOUND: 'عقد التقسيط غير موجود.',
+  CANNOT_RECEIVE: 'ليست لديك صلاحية القبض في هذا الفرع، فاترك الدفعة المقدمة فارغة.',
+  SALE_IN_FUTURE: 'تاريخ الفاتورة بعد اليوم.',
+  DUE_BEFORE_SALE: 'أول قسط قبل تاريخ الفاتورة.',
+  INVOICE_NEEDS_APPROVAL: 'الفاتورة تحتاج موافقة قبل الترحيل، فلا يمكن تقسيطها الآن.',
+  AMOUNT_ABOVE_DUE: 'المبلغ أكبر من المتبقي.',
+  INSTALLMENT_CANCELLED: 'أُلغيت الأقساط مع إلغاء الفاتورة.',
+  LEASE_PERIODS_INVALID: 'عدد الأقساط غير صحيح.',
 };

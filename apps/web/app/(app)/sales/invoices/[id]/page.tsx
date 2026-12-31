@@ -1,5 +1,7 @@
 'use client';
 
+import { InstallmentDialog } from '../../../../../components/sales/installment-dialog';
+import { suits } from '../../../../../lib/sector-screens';
 import { isZero } from '@trova/money';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -77,7 +79,9 @@ export default function InvoicePage() {
     }
     return { invoice, notes, open, fxOpen, journey: journey && { ...journey, open, fxOpen } };
   }, id);
-  const [asking, setAsking] = useState<'post' | 'delete' | 'remind' | 'correct' | null>(null);
+  const [asking, setAsking] = useState<
+    'post' | 'delete' | 'remind' | 'correct' | 'instalments' | null
+  >(null);
   const { busy, error, notice, run } = useAction();
 
   async function post() {
@@ -293,6 +297,20 @@ export default function InvoicePage() {
             <button type="button" className="t-btn t-btn-secondary" onClick={() => window.print()}>
               {tr('طباعة', undefined, 'action')}
             </button>
+            {invoice.status === 'draft' &&
+            !isDebit &&
+            !foreign &&
+            suits('installment-sales', access) &&
+            can(access, 'sales.invoices.create') &&
+            can(access, 'sales.invoices.post') ? (
+              <button
+                type="button"
+                className="t-btn t-btn-secondary"
+                onClick={() => setAsking('instalments')}
+              >
+                {tr('بيع بالتقسيط')}
+              </button>
+            ) : null}
             {invoice.status === 'posted' && can(access, 'sales.invoices.create') ? (
               <Link
                 className="t-btn t-btn-secondary"
@@ -392,6 +410,15 @@ export default function InvoicePage() {
         >
           {tr('ستُحذف هذه المسودة ولا يمكن استرجاعها.')}
         </ConfirmDialog>
+      ) : null}
+      {asking === 'instalments' ? (
+        <InstallmentDialog
+          invoiceId={id}
+          total={invoice.total}
+          date={invoice.date}
+          onClose={() => setAsking(null)}
+          onDone={(planId) => router.push(`/sales/installments/${planId}`)}
+        />
       ) : null}
       {asking === 'correct' ? (
         <CorrectDialog invoice={invoice} onClose={() => setAsking(null)} />

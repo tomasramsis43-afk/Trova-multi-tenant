@@ -320,6 +320,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['سعر', 'جملة', 'price list'],
   },
   {
+    id: 'installment-sales',
+    title: 'البيع بالتقسيط',
+    href: '/sales/installments',
+    group: 'sales',
+    anyOf: ['sales.invoices.view'],
+    module: 'sales',
+    keywords: ['قسط', 'أقساط', 'تقسيط', 'installment'],
+  },
+  {
     id: 'sales-offers',
     title: 'العروض',
     href: '/sales/offers',

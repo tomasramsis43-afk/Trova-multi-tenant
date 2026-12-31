@@ -591,4 +591,8 @@ export const DONE: readonly string[] = [
   'app/(app)/clinic/sterilization/page.tsx',
   'app/(app)/clinic/sterilization/sets/[id]/page.tsx',
   'app/(app)/clinic/sterilization/loads/[id]/page.tsx',
+  'components/sales/installment-dialog.tsx',
+  'components/sales/installment-collect.tsx',
+  'app/(app)/sales/installments/page.tsx',
+  'app/(app)/sales/installments/[id]/page.tsx',
 ];

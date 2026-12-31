@@ -6048,6 +6048,29 @@ model ReLease {
 }
 
 /// The shared instalment engine: `source` says which kind of contract `sourceId` is.
+/// A shop's sale paid by instalments; the instalments are `Installment` rows, source 'invoice'.
+model SalesInstallmentPlan {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  branchId       String   @map("branch_id") @db.Uuid
+  customerId     String   @map("customer_id") @db.Uuid
+  invoiceId      String   @map("invoice_id") @db.Uuid
+  date           DateTime @db.Date
+  price          Decimal  @db.Decimal(20, 6)
+  downPayment    Decimal  @default(0) @map("down_payment") @db.Decimal(20, 6)
+  guarantorName  String?  @map("guarantor_name")
+  guarantorPhone String?  @map("guarantor_phone")
+  guarantorIdNo  String?  @map("guarantor_id_no")
+  notes          String?
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, invoiceId])
+  @@index([tenantId, branchId, createdAt])
+  @@map("sales_installment_plans")
+}
+
 model Installment {
   id         String    @id @default(uuid(7)) @db.Uuid
   tenantId   String    @map("tenant_id") @db.Uuid

@@ -104,6 +104,7 @@ function hiddenFor(access: Company): Ids {
     ...(buildsSites(sector) ? [] : ['estimates', 'guarantees']),
     // Contracts are sold to customers for their own devices.
     ...(SELLS_REPAIRS.has(sector) ? [] : ['maintenance-contracts']),
+    ...(SELLS_INSTALLMENTS.has(sector) ? [] : ['installment-sales']),
     ...(sector === 'hospital' ? [] : HOSPITAL_ONLY),
   ];
   // A hospital with its own pharmacy prices medicines and labels them.
@@ -141,6 +142,18 @@ const SIZED = new Set([
 /** Whether this company's goods come in sizes and colours. */
 export const hasSizes = (sector: string | null | undefined): boolean =>
   !sector || !Object.hasOwn(HIDDEN_SCREENS, sector) || SIZED.has(sector);
+
+/** Lines of business whose buyers may pay a sale by instalments. */
+const SELLS_INSTALLMENTS = new Set([
+  'clothing',
+  'electronics',
+  'furniture',
+  'hardware',
+  'ecommerce',
+  'wholesale',
+  'distribution',
+  'factory',
+]);
 
 const SCALES = new Set(['grocery', 'bakery', 'restaurant', 'cafe', 'hardware', 'wholesale']);
 

@@ -1,5 +1,7 @@
 import { CommissionsController } from './commissions.controller.js';
 import { CommissionsService } from './commissions.service.js';
+import { InstallmentSalesController } from './installment-sales.controller.js';
+import { InstallmentSalesService } from './installment-sales.service.js';
 import { InvoiceCorrectionService } from './invoice-correction.service.js';
 import { OffersController } from './offers.controller.js';
 import { PriceListsController } from './price-lists.controller.js';
@@ -33,6 +35,7 @@ import { SalesMasterController } from './sales-master.controller.js';
     CommissionsController,
     SalesInvoicesController,
     CreditNotesController,
+    InstallmentSalesController,
     ReceiptsController,
     QuotesController,
     SalesOrdersController,
@@ -44,6 +47,7 @@ import { SalesMasterController } from './sales-master.controller.js';
     SalesInvoiceService,
     CreditNoteService,
     ReceiptService,
+    InstallmentSalesService,
     InvoiceCorrectionService,
     AuthzService,
     PermissionGuard,
