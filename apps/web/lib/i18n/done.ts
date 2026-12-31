@@ -213,6 +213,7 @@ export const DONE: readonly string[] = [
   'app/(app)/inventory/counts/[id]/page.tsx',
   'app/(app)/inventory/counts/page.tsx',
   'app/(app)/inventory/items/page.tsx',
+  'app/(app)/inventory/locations/page.tsx',
   'app/(app)/inventory/labels/page.tsx',
   'app/(app)/inventory/stock/page.tsx',
   'app/(app)/inventory/transfers/page.tsx',

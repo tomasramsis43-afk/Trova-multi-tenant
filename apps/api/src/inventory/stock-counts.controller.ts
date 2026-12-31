@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -34,6 +35,13 @@ const StartBody = z.strictObject({
   offsetAccountId: z.string().uuid(),
   memo: z.string().trim().max(500).optional(),
   itemIds: z.array(z.string().uuid()).min(1).max(500).optional(),
+  /** Count one aisle, or one shelf of it, instead of naming items. */
+  location: z
+    .strictObject({
+      aisle: z.string().trim().min(1).max(20),
+      shelf: z.string().trim().min(1).max(20).optional(),
+    })
+    .optional(),
 });
 const LinesBody = z.strictObject({
   lines: z
@@ -91,8 +99,8 @@ export class StockCountsController {
   @BranchScoped()
   async one(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
     const scope = branchScope(req);
-    const c = await this.inTenant(req, async (tx) =>
-      tx.stockCount.findFirst({
+    const c = await this.inTenant(req, async (tx) => {
+      const found = await tx.stockCount.findFirst({
         where: { id, AND: { warehouseId: { in: await warehouseIds(tx, scope) } } },
         select: {
           id: true,
@@ -113,13 +121,34 @@ export class StockCountsController {
             orderBy: [{ itemId: 'asc' }, { lotCode: 'asc' }],
           },
         },
-      }),
-    );
+      });
+      if (!found) return null;
+      const places = await tx.itemLocation.findMany({
+        where: {
+          warehouseId: found.warehouseId,
+          itemId: { in: found.lines.map((l) => l.itemId) },
+        },
+        select: { itemId: true, aisle: true, shelf: true },
+      });
+      return { ...found, places };
+    });
     if (!c) throw new NotFoundException({ code: 'COUNT_NOT_FOUND' });
+    // The way the shelves are walked: by aisle and shelf, then the unplaced.
+    const at = new Map(c.places.map((p) => [p.itemId, [p.aisle, p.shelf].filter(Boolean)]));
+    const walk = (id: string) => at.get(id)?.join(' / ') ?? '\uffff';
+    const lines = [...c.lines].sort((a, b) =>
+      walk(a.itemId).localeCompare(walk(b.itemId), 'ar', { numeric: true }),
+    );
     return {
-      ...c,
+      id: c.id,
+      warehouseId: c.warehouseId,
+      status: c.status,
+      offsetAccountId: c.offsetAccountId,
+      memo: c.memo,
+      adjustmentId: c.adjustmentId,
       date: fmt(c.date),
-      lines: c.lines.map((l) => ({
+      lines: lines.map((l) => ({
+        location: at.get(l.itemId)?.join(' / ') ?? null,
         itemId: l.itemId,
         lotCode: l.lotCode || null,
         bookQty: l.bookQty.toFixed(),
@@ -141,7 +170,27 @@ export class StockCountsController {
     return this.inTenant(req, async (tx) => {
       await requireWarehouse(tx, scope, body.warehouseId);
       await requireOffset(tx, scope, body.offsetAccountId);
-      return this.counts.start(tx, this.ctx(req), { ...body, date: toDate(body.date) });
+      const { location, ...input } = body;
+      let itemIds = input.itemIds;
+      if (location) {
+        if (itemIds) throw new BadRequestException({ code: 'COUNT_SCOPE_AMBIGUOUS' });
+        const there = await tx.itemLocation.findMany({
+          where: {
+            warehouseId: body.warehouseId,
+            aisle: location.aisle,
+            ...(location.shelf ? { shelf: location.shelf } : {}),
+            item: { isActive: true, isStocked: true },
+          },
+          select: { itemId: true },
+        });
+        if (!there.length) throw new BadRequestException({ code: 'NOTHING_TO_COUNT' });
+        itemIds = there.map((r) => r.itemId);
+      }
+      return this.counts.start(tx, this.ctx(req), {
+        ...input,
+        ...(itemIds ? { itemIds } : {}),
+        date: toDate(body.date),
+      });
     });
   }
 

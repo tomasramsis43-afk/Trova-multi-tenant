@@ -1,3 +1,4 @@
+import { StorageLocationsController } from './storage-locations.controller.js';
 import { Module } from '@nestjs/common';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { ApprovalsModule } from '../approvals/approvals.module.js';
@@ -17,6 +18,7 @@ import { StockService } from './stock.service.js';
 @Module({
   imports: [AuthModule, AccountingModule, ApprovalsModule],
   controllers: [
+    StorageLocationsController,
     InventoryController,
     ItemStylesController,
     StockAdjustmentsController,

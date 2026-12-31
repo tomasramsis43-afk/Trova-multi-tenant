@@ -40,6 +40,15 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
   const [memo, setMemo] = useState('');
   const [partial, setPartial] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
+  const [aisle, setAisle] = useState('');
+  const [shelf, setShelf] = useState('');
+  const places = useLoad<{ aisle: string; shelf: string }[]>(
+    warehouseId ? `/v1/inventory/storage-locations?warehouseId=${warehouseId}` : null,
+  );
+  const aisles = [...new Set((places.data ?? []).map((l) => l.aisle))];
+  const shelves = [
+    ...new Set((places.data ?? []).filter((l) => l.aisle === aisle && l.shelf).map((l) => l.shelf)),
+  ];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,7 +56,7 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
     !!warehouseId &&
     !!accountId &&
     !!date &&
-    (!partial || (picked.length > 0 && picked.length <= 500));
+    (!partial || !!aisle || (picked.length > 0 && picked.length <= 500));
 
   async function start(e: FormEvent) {
     e.preventDefault();
@@ -62,7 +71,8 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
           date,
           offsetAccountId: accountId,
           memo: memo.trim() || undefined,
-          itemIds: partial ? picked : undefined,
+          itemIds: partial && !aisle ? picked : undefined,
+          location: partial && aisle ? { aisle, shelf: shelf || undefined } : undefined,
         },
       });
       router.push(`/inventory/counts/${r.id}`);
@@ -98,7 +108,11 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
         <SelectField
           label={tr('المستودع')}
           value={warehouseId}
-          onChange={(e) => setWarehouseId(e.target.value)}
+          onChange={(e) => {
+            setWarehouseId(e.target.value);
+            setAisle('');
+            setShelf('');
+          }}
         >
           <option value="">{tr('اختر مستودعًا')}</option>
           {warehouses
@@ -137,7 +151,40 @@ function StartDialog({ warehouses, onClose }: { warehouses: Warehouse[]; onClose
           <input type="checkbox" checked={partial} onChange={(e) => setPartial(e.target.checked)} />
           {tr('جرد جزئي لأصناف محددة')}
         </label>
-        {partial ? (
+        {partial && aisles.length > 0 ? (
+          <div className="t-row" style={{ flexWrap: 'wrap' }}>
+            <SelectField
+              label={tr('جرد ممر')}
+              value={aisle}
+              onChange={(e) => {
+                setAisle(e.target.value);
+                setShelf('');
+              }}
+            >
+              <option value="">{tr('أصناف أختارها')}</option>
+              {aisles.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </SelectField>
+            {shelves.length > 0 ? (
+              <SelectField
+                label={tr('الرف')}
+                value={shelf}
+                onChange={(e) => setShelf(e.target.value)}
+              >
+                <option value="">{tr('كل الأرفف')}</option>
+                {shelves.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </SelectField>
+            ) : null}
+          </div>
+        ) : null}
+        {partial && !aisle ? (
           <>
             <ItemFinder
               search={search}

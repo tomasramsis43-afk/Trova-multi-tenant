@@ -1961,6 +1961,8 @@ describe('everything that did not opt in', () => {
         'scoped CreditNotesController.replace',
         'scoped InventoryController.warehouses',
         'scoped ItemStylesController.stock',
+        'scoped StorageLocationsController.list',
+        'scoped StorageLocationsController.save',
         'shared ItemStylesController.one',
         'scoped OperationsController.board',
         ...['quotes', 'orders'].flatMap(() =>

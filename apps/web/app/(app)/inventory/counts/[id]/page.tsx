@@ -35,6 +35,7 @@ interface Count {
   lines: {
     itemId: string;
     lotCode: string | null;
+    location?: string | null;
     bookQty: string;
     countedQty: string | null;
     unitCost: string;
@@ -252,7 +253,9 @@ export default function CountPage() {
     if (!q) return true;
     const i = byId.get(l.itemId);
     const codes = [i?.barcode ?? '', ...(i?.barcodes ?? [])].join(' ');
-    return `${name(l.itemId)} ${codes} ${l.lotCode ?? ''}`.toLowerCase().includes(q);
+    return `${name(l.itemId)} ${codes} ${l.lotCode ?? ''} ${l.location ?? ''}`
+      .toLowerCase()
+      .includes(q);
   });
   const st = COUNT_STATUS[c.status];
 
@@ -343,6 +346,7 @@ export default function CountPage() {
                       <td>
                         {name(l.itemId)}
                         {l.lotCode ? <span className="t-sub t-num">{l.lotCode}</span> : null}
+                        {l.location ? <span className="t-sub">{l.location}</span> : null}
                       </td>
                       <td className="n t-num">{formatQty(l.bookQty)}</td>
                       <td className="n t-num">

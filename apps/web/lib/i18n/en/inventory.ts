@@ -287,4 +287,21 @@ export const inventory: Dictionary = {
   'لا توجد أصناف في هذا الموديل.': 'This style has no items.',
   'تغيير الاسم': 'Rename',
   'من {price}': 'from {price}',
+  'أماكن التخزين': 'Storage locations',
+  'الممر والرف لكل صنف في المستودع، ويمكن الجرد بها.':
+    'The aisle and shelf of each item in a warehouse, and counts can follow them.',
+  الممر: 'Aisle',
+  الرف: 'Shelf',
+  'اكتب الممر والرف، ثم أضف الأصناف الموجودة عليه.':
+    'Type the aisle and shelf, then add the items that are on it.',
+  'الصنف أو الممر أو الرف': 'Item, aisle or shelf',
+  'لا توجد أصناف لها مكان في هذا المستودع': 'No items have a place in this warehouse',
+  'جرد ممر': 'Count an aisle',
+  'أصناف أختارها': 'Items I choose',
+  'كل الأرفف': 'All shelves',
+  'اكتب الممر مع الرف.': 'Type the aisle along with the shelf.',
+  'اختر ممرًا أو أصنافًا، لا الاثنين.': 'Choose an aisle or items, not both.',
+  'لا توجد أصناف لهذا الجرد.': 'There are no items for this count.',
+  رف: 'Shelf place',
+  ممر: 'Aisle place',
 };

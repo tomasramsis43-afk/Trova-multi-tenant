@@ -9,7 +9,14 @@ type Ids = readonly string[];
 const QUOTES: Ids = ['sales-orders', 'sales-commissions'];
 const RETAIL_PRICING: Ids = ['price-lists', 'labels'];
 const PROJECT_BASED: Ids = ['sales-offers', 'sales-commissions', ...RETAIL_PRICING];
-const NO_STOCK: Ids = ['warehouses', 'stock', 'adjustments', 'counts', 'transfers'];
+const NO_STOCK: Ids = [
+  'warehouses',
+  'stock',
+  'adjustments',
+  'counts',
+  'transfers',
+  'storage-locations',
+];
 const OFFICE: Ids = [...PROJECT_BASED, ...NO_STOCK];
 const REPAIRS: Ids = ['sales-offers', 'sales-commissions', 'price-lists'];
 const EATERY: Ids = [
