@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { TenantTx } from '@trova/db';
-import { add, allocate, compare, currencyDecimals, sub } from '@trova/money';
+import { add, allocate, compare, currencyDecimals, sub, roundToCurrency } from '@trova/money';
 import { toDate } from '../accounting/dates.js';
 import { branchWhere, inBranchScope, type BranchScope } from '../authz/branch-scope.js';
 import { companyDay } from '../clinic/common.js';
@@ -42,10 +42,6 @@ export interface CollectInput {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const desk = (branchId: string): BranchScope => ({ kind: 'branches', ids: new Set([branchId]) });
-
-/** Whether the money is the currency's own: the ledger keeps no more decimals than that. */
-const exact = (amount: string, decimals: number) =>
-  !amount.includes('.') || amount.split('.')[1]!.replace(/0+$/, '').length <= decimals;
 
 /**
  * A shop's sale by instalments: one invoice for the whole price on the day, what is paid on the
@@ -101,7 +97,7 @@ export class InstallmentSalesService {
     const decimals = currencyDecimals(baseCurrency);
     const price = doc.total.toFixed();
     const down = input.downPayment;
-    if (!exact(down, decimals) || compare(down, price) >= 0) {
+    if (compare(roundToCurrency(down, baseCurrency), down) !== 0 || compare(down, price) >= 0) {
       throw new BadRequestException({ code: 'AMOUNT_INVALID' });
     }
     if (input.count < 1 || input.count > MAX_INSTALLMENTS) {
