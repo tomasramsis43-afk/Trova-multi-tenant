@@ -258,6 +258,7 @@ export function StyleStockDialog({
   const [busy, setBusy] = useState(false);
   const [price, setPrice] = useState('');
   const [mode, setMode] = useState<PriceMode>('gross');
+  const [name, setName] = useState('');
   const [sizes, setSizes] = useState('');
   const [colors, setColors] = useState('');
 
@@ -267,6 +268,9 @@ export function StyleStockDialog({
       seeStock ? api<Record<string, string>>(`/v1/inventory/item-styles/${styleId}/stock`) : null,
     ]);
     setStyle(view);
+    setName(view.nameAr);
+    // A new price is typed the way the model is priced today.
+    setMode(view.items.some((i) => i.salePriceGross) ? 'gross' : 'net');
     setOnHand(stock);
   }, [styleId, seeStock]);
 
@@ -358,6 +362,35 @@ export function StyleStockDialog({
           </div>
           {manage ? (
             <>
+              <form
+                className="t-row"
+                style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void run(() =>
+                    api(`/v1/inventory/item-styles/${styleId}`, {
+                      method: 'PATCH',
+                      body: { nameAr: name.trim() },
+                    }),
+                  );
+                }}
+              >
+                <div style={{ flex: '1 1 160px' }}>
+                  <Field
+                    label={tr('اسم الموديل بالعربية')}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={120}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="t-btn t-btn-secondary"
+                  disabled={busy || !name.trim() || name.trim() === style.nameAr}
+                >
+                  {tr('تغيير الاسم')}
+                </button>
+              </form>
               <form
                 className="t-row"
                 style={{ flexWrap: 'wrap', alignItems: 'flex-end' }}

@@ -688,6 +688,14 @@ export function Cashier({
   const list = filterCatalog(catalog, query).filter(
     (i) => !chosenCategory || i.category?.id === chosenCategory,
   );
+  /** A model's price, or its cheapest one where sizes or colours differ. */
+  const priceOfModel = (items: CatalogItem[]) => {
+    const prices = items.map((i) => shelfPrice(i, config.currency));
+    const least = prices.reduce((a, b) => (compare(b, a) < 0 ? b : a));
+    return prices.every((p) => compare(p, least) === 0)
+      ? money(least)
+      : tr('من {price}', { price: money(least) });
+  };
   const [sold, returned] = [
     shiftSales.filter((s) => s.kind !== 'return'),
     shiftSales.filter((s) => s.kind === 'return'),
@@ -873,9 +881,7 @@ export function Cashier({
                     >
                       <b>{style.nameAr}</b>
                       <small>{tr('اختر المقاس واللون')}</small>
-                      <span className="pos-price t-num">
-                        {money(shelfPrice(first, config.currency))}
-                      </span>
+                      <span className="pos-price t-num">{priceOfModel(tile.items)}</span>
                     </button>
                   );
                 }

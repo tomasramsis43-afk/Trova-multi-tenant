@@ -285,4 +285,6 @@ export const inventory: Dictionary = {
   'هذا الموديل بلا مقاسات أو بلا ألوان من الأصل، فلا يمكن إضافتها.':
     'This style has no sizes or no colours from the start, so they cannot be added.',
   'لا توجد أصناف في هذا الموديل.': 'This style has no items.',
+  'تغيير الاسم': 'Rename',
+  'من {price}': 'from {price}',
 };

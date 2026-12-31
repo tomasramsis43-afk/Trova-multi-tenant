@@ -211,6 +211,8 @@ export class ItemStylesController {
           size: true,
           color: true,
           baseUnit: true,
+          tracking: true,
+          reorderLevel: true,
           categoryId: true,
           salePrice: true,
           salePriceGross: true,
@@ -242,6 +244,8 @@ export class ItemStylesController {
         salePrice: like.salePrice?.toFixed() ?? null,
         salePriceGross: like.salePriceGross?.toFixed() ?? null,
         saleTaxCodeId: like.saleTaxCodeId,
+        tracking: like.tracking,
+        reorderLevel: like.reorderLevel?.toFixed() ?? null,
       });
       await writeAudit(tx, {
         tenantId,
@@ -354,6 +358,8 @@ export class ItemStylesController {
       salePrice: string | null;
       salePriceGross: string | null;
       saleTaxCodeId: string | null;
+      tracking?: 'none' | 'batch' | 'serial';
+      reorderLevel?: string | null;
     },
   ) {
     const taken = new Set(
@@ -365,10 +371,12 @@ export class ItemStylesController {
       ).map((i) => i.sku),
     );
     const { nameAr, nameEn, ...columns } = shared;
+    // Enough digits for the style's largest size, so the codes read in order.
+    const width = String(taken.size + wanted.length).length;
     let n = 0;
     const next = () => {
       let sku: string;
-      do sku = `${prefix}-${String(++n).padStart(2, '0')}`;
+      do sku = `${prefix}-${String(++n).padStart(Math.max(2, width), '0')}`;
       while (taken.has(sku));
       return sku;
     };
