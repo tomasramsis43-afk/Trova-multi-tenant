@@ -23,6 +23,7 @@ import { BranchShared } from '../authz/branch-scope.js';
 import {
   PermissionGuard,
   RequireModule,
+  RequireAnyPermission,
   RequirePermission,
   type AuthzRequest,
 } from '../authz/permission.guard.js';
@@ -184,7 +185,7 @@ export class SalesMasterController {
 
   /** The seller's details on printed documents, for users without the company settings. */
   @Get('print-header')
-  @RequirePermission('sales.invoices.view')
+  @RequireAnyPermission('sales.invoices.view', 'hotel.reservations.view')
   @BranchShared()
   async printHeader(@Req() req: AuthzRequest) {
     return this.inTenant(req, (tx) =>

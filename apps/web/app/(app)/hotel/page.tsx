@@ -10,6 +10,7 @@ import {
   type BoardRoom,
   type Options,
 } from '../../../components/hotel/data';
+import { CleaningDialog } from '../../../components/hotel/cleaning-dialog';
 import { useSave } from '../../../components/hotel/dialogs';
 import { Pending, useLoad } from '../../../components/purchases/common';
 import { CUSTOMERS, type Customer } from '../../../components/sales/data';
@@ -28,6 +29,8 @@ export default function HotelBoardPage() {
   const clean = writable && can(access, 'hotel.housekeeping');
   const sees = can(access, 'hotel.reservations.view');
   const [booking, setBooking] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState(false);
+  const [mine, setMine] = useState(false);
   const data = useLoad(
     async () => {
       const [board, options, customers] = await Promise.all([
@@ -49,6 +52,8 @@ export default function HotelBoardPage() {
     );
   const rooms = data.data?.board.rooms ?? [];
   const occupied = rooms.filter((r) => r.occupied).length;
+  const shown = mine ? rooms.filter((r) => r.mine) : rooms;
+  const dirty = rooms.filter((r) => r.state === 'dirty');
 
   return (
     <>
@@ -64,6 +69,15 @@ export default function HotelBoardPage() {
             <Link href="/hotel/rooms" className="t-btn t-btn-ghost">
               {tr('الغرف والأسعار')}
             </Link>
+          ) : null}
+          {clean && dirty.length ? (
+            <button
+              type="button"
+              className="t-btn t-btn-secondary"
+              onClick={() => setAssigning(true)}
+            >
+              {tr('توزيع التنظيف')}
+            </button>
           ) : null}
           {book ? (
             <button type="button" className="t-btn t-btn-primary" onClick={() => setBooking('')}>
@@ -82,6 +96,12 @@ export default function HotelBoardPage() {
           ) : (
             <Empty title={tr('ابدأ بإضافة أنواع الغرف ثم الغرف')} />
           )}
+          {rooms.some((r) => r.mine) ? (
+            <label className="t-row">
+              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+              {tr('غرفي المطلوب تنظيفها فقط')}
+            </label>
+          ) : null}
           <div className="t-tablewrap">
             <table className="t-table t-cardlist">
               <thead>
@@ -94,7 +114,7 @@ export default function HotelBoardPage() {
                 </tr>
               </thead>
               <tbody>
-                {rooms.map((r) => (
+                {shown.map((r) => (
                   <tr key={r.id}>
                     <td data-label={tr('الغرفة')} className="c-title">
                       {r.number}
@@ -106,6 +126,11 @@ export default function HotelBoardPage() {
                       >
                         {r.occupied ? tr('مشغولة') : tr(ROOM_STATE[r.state].text)}
                       </span>{' '}
+                      {r.cleaner && r.state === 'dirty' ? (
+                        <span className="t-muted">
+                          {tr('للتنظيف: {name}', { name: r.cleaner })}{' '}
+                        </span>
+                      ) : null}
                       {r.departing ? (
                         <span className="t-badge is-warn">{tr('مغادر اليوم')}</span>
                       ) : null}
@@ -165,6 +190,16 @@ export default function HotelBoardPage() {
           </div>
         </>
       )}
+      {assigning ? (
+        <CleaningDialog
+          rooms={dirty}
+          onClose={() => setAssigning(false)}
+          onSaved={() => {
+            setAssigning(false);
+            data.reload();
+          }}
+        />
+      ) : null}
       {booking !== null && data.data?.options ? (
         <BookDialog
           today={data.data.board.today}

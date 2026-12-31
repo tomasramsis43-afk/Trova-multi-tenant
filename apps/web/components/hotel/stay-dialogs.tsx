@@ -8,7 +8,15 @@ import { latin } from '../inventory/common';
 import { HOTEL_ERRORS } from '../../lib/messages/hotel';
 import { DialogButtons, useLoad } from '../purchases/common';
 import { Alert, Dialog, Field, SelectField } from '../ui';
-import { HOTEL, ID_TYPES, type FreeRoom, type Guest, type Options, type Stay } from './data';
+import {
+  HOTEL,
+  ID_TYPES,
+  type FreeRoom,
+  type Goods,
+  type Guest,
+  type Options,
+  type Stay,
+} from './data';
 import { isMoney, useSave } from './dialogs';
 
 interface Props {
@@ -108,6 +116,21 @@ export function ChargeDialog({ stay, onClose, onSaved }: Props) {
   const [description, setDescription] = useState('');
   const [qty, setQty] = useState('1');
   const [price, setPrice] = useState('');
+  // Goods from the store (a minibar) leave it when the stay is invoiced.
+  const [itemId, setItem] = useState('');
+  const goods = useLoad(
+    () => api<Goods[]>(`${HOTEL}/reservations/${stay.id}/items`),
+    stay.id,
+    HOTEL_ERRORS,
+  );
+  const pick = (id: string) => {
+    setItem(id);
+    const g = goods.data?.find((x) => x.id === id);
+    if (g) {
+      setDescription(g.nameAr);
+      setPrice(g.price ?? '');
+    }
+  };
   const { busy, error, save } = useSave(onSaved);
   const q = latin(qty);
   const p = latin(price);
@@ -125,7 +148,12 @@ export function ChargeDialog({ stay, onClose, onSaved }: Props) {
             void save(() =>
               api(`${HOTEL}/reservations/${stay.id}/charges`, {
                 method: 'POST',
-                body: { description: description.trim(), qty: q, unitPrice: p },
+                body: {
+                  description: description.trim(),
+                  qty: q,
+                  unitPrice: p,
+                  ...(itemId ? { itemId } : {}),
+                },
               }),
             )
           }
@@ -133,6 +161,20 @@ export function ChargeDialog({ stay, onClose, onSaved }: Props) {
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
+      {goods.data?.length ? (
+        <SelectField
+          label={tr('صنف من المخزون (مثلًا الميني بار، اختياري)')}
+          value={itemId}
+          onChange={(e) => pick(e.target.value)}
+        >
+          <option value="">{tr('خدمة بدون مخزون')}</option>
+          {goods.data.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.nameAr} · {tr('المتاح {n}', { n: g.available })}
+            </option>
+          ))}
+        </SelectField>
+      ) : null}
       <Field
         label={tr('الخدمة')}
         value={description}
@@ -389,6 +431,9 @@ export function CloseDialog({
     >
       {error ? <Alert tone="bad" title={error} /> : null}
       <p>{tr('ستُتاح الغرفة للحجز مرة أخرى.')}</p>
+      {stay.groupId && held ? (
+        <p>{tr('دفعة المجموعة تبقى لباقي الغرف ما لم تُخصم منها رسوم إلغاء.')}</p>
+      ) : null}
       {held && !collect ? (
         <Alert tone="bad" title={tr('توجد دفعة مقدمة. من يقوم بالتحصيل هو من يغلق الحجز.')} />
       ) : null}

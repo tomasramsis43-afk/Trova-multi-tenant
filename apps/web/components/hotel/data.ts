@@ -42,6 +42,8 @@ export interface BoardRoom {
   typeId: string;
   type: string;
   state: 'clean' | 'dirty' | 'out_of_order';
+  cleaner: string | null;
+  mine: boolean;
   occupied: boolean;
   departing: boolean;
   stay: Brief | null;
@@ -98,6 +100,7 @@ export interface Stay extends ReservationRow {
   branchId: string;
   roomId: string;
   customerId: string;
+  groupId: string | null;
   nightRates: { day: string; rate: string }[] | null;
   phone: string | null;
   today: string;
@@ -106,7 +109,14 @@ export interface Stay extends ReservationRow {
   source: string | null;
   notes: string | null;
   guests: Guest[];
-  charges: { id: string; description: string; qty: string; unitPrice: string; amount: string }[];
+  charges: {
+    id: string;
+    goods: boolean;
+    description: string;
+    qty: string;
+    unitPrice: string;
+    amount: string;
+  }[];
   bill: Bill | null;
   leaveNow?: Bill | null;
   invoiceId: string | null;
@@ -116,6 +126,66 @@ export interface Stay extends ReservationRow {
   owed?: string;
   deposits: string;
   payments: Payment[];
+}
+
+export interface Statement {
+  number: string;
+  status: Status;
+  guest: string;
+  phone: string | null;
+  arrival: string;
+  departure: string;
+  adults: number;
+  children: number;
+  today: string;
+  type: string;
+  room: string;
+  invoiceNumber: string | null;
+  lines: { description: string; qty: string; unitPrice: string; total: string }[];
+  total: string;
+  paid: string;
+  balance: string;
+  payments: { number: string; date: string; amount: string }[];
+}
+
+export interface GroupRow {
+  id: string;
+  name: string;
+  customer: string;
+  rooms: number;
+  inside: number;
+  open: boolean;
+  arrival: string | null;
+  departure: string | null;
+}
+export interface Group {
+  id: string;
+  name: string;
+  branchId: string;
+  customer: string;
+  phone: string | null;
+  rooms: {
+    id: string;
+    number: string;
+    room: string;
+    status: Status;
+    arrival: string;
+    departure: string;
+    total: string | null;
+  }[];
+  total: string;
+  leaveNowTotal: string | null;
+  deposits: string;
+  invoiceId: string | null;
+  waiting: boolean;
+  inside: number;
+}
+
+export interface Goods {
+  id: string;
+  nameAr: string;
+  price: string | null;
+  available: string;
 }
 
 export const STATUS_TEXT: Record<Status, { text: string; tone: string }> = {

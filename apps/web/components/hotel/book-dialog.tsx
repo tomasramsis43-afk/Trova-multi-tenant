@@ -6,17 +6,12 @@ import { formatAmount } from '../../lib/format';
 import { tr } from '../../lib/i18n';
 import { HOTEL_ERRORS } from '../../lib/messages/hotel';
 import { latin } from '../inventory/common';
-import { QuickCustomer } from '../journey/quick-customer';
 import { DialogButtons, useLoad } from '../purchases/common';
-import { CUSTOMERS, type Customer } from '../sales/data';
+import { type Customer } from '../sales/data';
 import { Alert, Dialog, Field, SelectField } from '../ui';
 import { HOTEL, SOURCES, type FreeRoom, type Options } from './data';
 import { isMoney, useSave } from './dialogs';
-
-const matches = (c: Customer, q: string) =>
-  `${c.nameAr} ${c.nameEn} ${c.code} ${c.phone ?? ''}`
-    .toLowerCase()
-    .includes(q.trim().toLowerCase());
+import { GuestPicker } from './guest-picker';
 
 const addDays = (day: string, n: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -39,20 +34,7 @@ export function BookDialog({
   const [arrival, setArrival] = useState(today);
   const [departure, setDeparture] = useState(addDays(today, 1));
   const [room, setRoom] = useState(roomId ?? '');
-  const [list, setList] = useState(customers);
   const [customerId, setCustomer] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [search, setSearch] = useState('');
-  // The list holds the first page only; an older guest is found by name or mobile.
-  const find = (q: string) => {
-    setSearch(q);
-    if (q.trim().length < 2) return;
-    void api<Customer[]>(`${CUSTOMERS}?q=${encodeURIComponent(q.trim())}&limit=50`).then(
-      (found) =>
-        setList((old) => [...old, ...found.filter((c) => !old.some((o) => o.id === c.id))]),
-      () => undefined,
-    );
-  };
   const [rate, setRate] = useState('');
   const [taxCodeId, setTax] = useState(options.saleTaxId ?? options.taxCodes[0]?.id ?? '');
   const [adults, setAdults] = useState('1');
@@ -134,41 +116,12 @@ export function BookDialog({
           </option>
         ))}
       </SelectField>
-      {adding ? (
-        <QuickCustomer
-          onCancel={() => setAdding(false)}
-          onCreated={(c) => {
-            setList([...list, c]);
-            setCustomer(c.id);
-            setAdding(false);
-          }}
-        />
-      ) : (
-        <>
-          <Field label={tr('بحث عن نزيل')} value={search} onChange={(e) => find(e.target.value)} />
-          <SelectField
-            label={tr('النزيل')}
-            value={customerId}
-            onChange={(e) => setCustomer(e.target.value)}
-          >
-            <option value="">{tr('اختر النزيل')}</option>
-            {list
-              .filter((c) => c.isActive && (c.id === customerId || matches(c, search)))
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nameAr} {c.phone ?? ''}
-                </option>
-              ))}
-          </SelectField>
-          <button
-            type="button"
-            className="t-btn t-btn-ghost t-btn-sm"
-            onClick={() => setAdding(true)}
-          >
-            {tr('نزيل جديد')}
-          </button>
-        </>
-      )}
+      <GuestPicker
+        customers={customers}
+        value={customerId}
+        label={tr('النزيل')}
+        onChange={setCustomer}
+      />
       <Field
         label={tr('سعر الليلة شامل الضريبة (اختياري)')}
         hint={tr('اتركه فارغًا للتسعير من قائمة الأسعار حسب اليوم والموسم.')}

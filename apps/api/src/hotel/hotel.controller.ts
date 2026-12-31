@@ -27,6 +27,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { GroupsService } from './groups.service.js';
 import { StayMoneyService } from './money.service.js';
 import { HotelReportsService } from './reports.service.js';
 import { ReservationsService } from './reservations.service.js';
@@ -52,6 +53,10 @@ const Room = { typeId: uuid, number: text(20), floor: text(20).nullable().option
 const RoomBody = z.strictObject({ ...Room, branchId: uuid });
 const RoomPatch = z.strictObject({ ...Room, isActive: z.boolean() }).partial();
 const StateBody = z.strictObject({ state: z.enum(['clean', 'dirty', 'out_of_order']) });
+const AssignBody = z.strictObject({
+  roomIds: z.array(uuid).min(1).max(100),
+  userId: uuid.nullable(),
+});
 const SettingsBody = z.strictObject({
   feePercent: percent,
   feeName: text(80).nullable().optional(),
@@ -106,6 +111,7 @@ const CheckInBody = z.strictObject({
 });
 const ChargeBody = z.strictObject({
   description: text(160),
+  itemId: uuid.optional(),
   qty: z
     .string()
     .regex(/^\d{1,6}(\.\d{1,3})?$/)
@@ -113,6 +119,27 @@ const ChargeBody = z.strictObject({
   unitPrice: positive,
 });
 // What happens to the deposit of a booking that is cancelled; nothing held needs no body.
+const GroupBody = z.strictObject({
+  name: text(120),
+  customerId: uuid,
+  roomIds: z
+    .array(uuid)
+    .min(2)
+    .max(50)
+    .refine((v) => new Set(v).size === v.length),
+  arrival: DateOnly,
+  departure: DateOnly,
+  taxCodeId: uuid,
+  source: text(60).nullable().optional(),
+  notes: text(500).nullable().optional(),
+});
+const GroupCheckoutBody = z.strictObject({
+  total: money,
+  amount: money,
+  accountId: uuid.optional(),
+  onAccount: z.boolean().optional(),
+  leaveNow: z.boolean().optional(),
+});
 const CloseBody = z.strictObject({ fee: money.optional(), accountId: uuid.optional() }).optional();
 const PaymentBody = z.strictObject({ requestId: uuid, accountId: uuid, amount: positive });
 const CheckoutBody = z.strictObject({
@@ -144,6 +171,7 @@ export class HotelController {
     private readonly reservations: ReservationsService,
     private readonly money: StayMoneyService,
     private readonly reports: HotelReportsService,
+    private readonly groups: GroupsService,
   ) {}
 
   @Get('options')
@@ -288,6 +316,36 @@ export class HotelController {
     return { id };
   }
 
+  @Get('cleaners')
+  @RequirePermission('hotel.housekeeping')
+  @BranchShared()
+  cleaners(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.rooms.cleaners(tx, ctxOf(req)));
+  }
+
+  @Post('rooms/assign')
+  @HttpCode(200)
+  @RequirePermission('hotel.housekeeping')
+  @BranchScoped()
+  async assign(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(AssignBody)) body: z.infer<typeof AssignBody>,
+  ) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) =>
+      this.rooms.assign(tx, ctxOf(req), scope, body.roomIds, body.userId),
+    );
+    return { ok: true };
+  }
+
+  @Get('reservations/:id/items')
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  items(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.reservations.items(tx, scope, id));
+  }
+
   @Post('rooms/:id/state')
   @HttpCode(200)
   @RequirePermission('hotel.housekeeping')
@@ -301,6 +359,59 @@ export class HotelController {
     await inTenant(this.prisma, req, (tx) =>
       this.rooms.setState(tx, ctxOf(req), scope, id, body.state),
     );
+    return { id };
+  }
+
+  @Get('groups')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  groupList(@Req() req: AuthzRequest) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.groups.list(tx, scope));
+  }
+
+  @Get('groups/:id')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  group(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.groups.get(tx, ctxOf(req), scope, id));
+  }
+
+  @Post('groups')
+  @HttpCode(201)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  createGroup(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(GroupBody)) body: z.infer<typeof GroupBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.groups.create(tx, ctxOf(req), scope, body));
+  }
+
+  @Post('groups/:id/check-out')
+  @HttpCode(200)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  checkOutGroup(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(GroupCheckoutBody)) body: z.infer<typeof GroupCheckoutBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.groups.checkout(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Post('reservations/:id/leave-group')
+  @HttpCode(200)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async leaveGroup(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    await inTenant(this.prisma, req, (tx) => this.groups.leave(tx, ctxOf(req), scope, id));
     return { id };
   }
 
@@ -320,6 +431,16 @@ export class HotelController {
     const fullIds = scopeFor(req.grants!, 'hotel.reservations.manage');
     return inTenant(this.prisma, req, (tx) =>
       this.reservations.get(tx, ctxOf(req), scope, id, fullIds),
+    );
+  }
+
+  @Get('reservations/:id/statement')
+  @RequirePermission('hotel.reservations.view')
+  @BranchScoped()
+  statement(@Req() req: AuthzRequest, @Param('id', new ParseUUIDPipe()) id: string) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.reservations.statement(tx, ctxOf(req), scope, id),
     );
   }
 
