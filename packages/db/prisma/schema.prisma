@@ -1070,6 +1070,7 @@ model Warehouse {
   layers          FifoLayer[]
   adjustments     StockAdjustment[]
   counts          StockCount[]
+  itemLocations   ItemLocation[]
   transfersFrom   StockTransfer[]   @relation("transferFrom")
   transfersTo     StockTransfer[]   @relation("transferTo")
   mfgOrders       MfgOrder[]        @relation("mfgMaterials")
@@ -1142,6 +1143,7 @@ model Item {
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   moves                StockMove[]
+  locations            ItemLocation[]
   balances             StockBalance[]
   layers               FifoLayer[]
   adjustmentLines      StockAdjustmentLine[]
@@ -1222,6 +1224,22 @@ model StockMove {
 
 // Current quantity and value per item and warehouse. Locked with FOR UPDATE by
 // every move so two sales of the same stock cannot both pass the check (section 3).
+/// Where an item sits in a warehouse.
+model ItemLocation {
+  tenantId    String @map("tenant_id") @db.Uuid
+  warehouseId String @map("warehouse_id") @db.Uuid
+  itemId      String @map("item_id") @db.Uuid
+  aisle       String
+  shelf       String @default("")
+
+  warehouse Warehouse @relation(fields: [tenantId, warehouseId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "item_locations_warehouse_fkey")
+  item      Item      @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Cascade, onUpdate: NoAction, map: "item_locations_item_fkey")
+
+  @@id([tenantId, warehouseId, itemId])
+  @@index([tenantId, warehouseId, aisle, shelf])
+  @@map("item_locations")
+}
+
 model StockBalance {
   tenantId    String   @map("tenant_id") @db.Uuid
   itemId      String   @map("item_id") @db.Uuid

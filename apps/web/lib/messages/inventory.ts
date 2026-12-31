@@ -62,4 +62,6 @@ export const INVENTORY_ERRORS: Record<string, string> = {
   COUNT_INCOMPLETE: 'أدخل الكمية المعدودة لكل الأسطر قبل إنهاء الجرد.',
   COUNT_CLOSED: 'الجرد مغلق، ولا يقبل تعديلًا.',
   COUNT_NOT_FOUND: 'الجرد غير موجود.',
+  AISLE_REQUIRED: 'اكتب الممر مع الرف.',
+  COUNT_SCOPE_AMBIGUOUS: 'اختر ممرًا أو أصنافًا، لا الاثنين.',
 };

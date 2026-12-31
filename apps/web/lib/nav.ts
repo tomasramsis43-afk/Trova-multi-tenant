@@ -571,6 +571,15 @@ export const SCREENS: readonly Screen[] = [
     keywords: ['جرد', 'count'],
   },
   {
+    id: 'storage-locations',
+    title: 'أماكن التخزين',
+    href: '/inventory/locations',
+    group: 'inventory',
+    anyOf: ['inventory.counts.view'],
+    module: 'inventory',
+    keywords: ['رف', 'ممر', 'shelf'],
+  },
+  {
     id: 'transfers',
     title: 'تحويل بين المستودعات',
     href: '/inventory/transfers',
