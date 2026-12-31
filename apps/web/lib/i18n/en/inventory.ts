@@ -258,4 +258,31 @@ export const inventory: Dictionary = {
   'الباركود مكرر في نفس الصنف.': 'The barcode is repeated on the same item.',
   'هذه التسوية من سجل الهالك، ولا تُعدّل. احذفها أو رحّلها كما هي.':
     'This adjustment comes from the waste log and cannot be edited. Delete it or post it as it is.',
+  'موديل بمقاسات وألوان': 'Style with sizes and colours',
+  'المقاسات والألوان': 'Sizes and colours',
+  'اسم الموديل بالعربية': 'Style name in Arabic',
+  'بداية رمز الأصناف': 'Item code prefix',
+  'تأخذ الأصناف الرمز ثم رقمًا متسلسلًا، مثل TS-01':
+    'Items take the prefix and a running number, such as TS-01',
+  المقاسات: 'Sizes',
+  الألوان: 'Colours',
+  'افصل بينها بفاصلة، مثل: S، M، L': 'Separate with commas, such as: S, M, L',
+  'افصل بينها بفاصلة، مثل: أبيض، أسود': 'Separate with commas, such as: white, black',
+  'إنشاء {n} صنفًا': 'Create {n} items',
+  اللون: 'Colour',
+  'اختر المقاس واللون': 'Choose size and colour',
+  'سعر جديد لكل المقاسات والألوان': 'New price for all sizes and colours',
+  'تحديث السعر': 'Update price',
+  'مقاسات جديدة': 'New sizes',
+  'ألوان جديدة': 'New colours',
+  'يوجد موديل بهذا الاسم من قبل.': 'A style with this name already exists.',
+  'الموديل غير موجود.': 'The style was not found.',
+  'اكتب مقاسًا أو لونًا واحدًا على الأقل.': 'Enter at least one size or colour.',
+  'عدد المقاسات والألوان أكبر من المسموح في الموديل الواحد.':
+    'Too many sizes and colours for one style.',
+  'كل المقاسات والألوان المكتوبة موجودة بالفعل.':
+    'All the sizes and colours entered already exist.',
+  'هذا الموديل بلا مقاسات أو بلا ألوان من الأصل، فلا يمكن إضافتها.':
+    'This style has no sizes or no colours from the start, so they cannot be added.',
+  'لا توجد أصناف في هذا الموديل.': 'This style has no items.',
 };

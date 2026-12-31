@@ -34,6 +34,10 @@ export interface Item {
   salePriceGross?: string | null;
   saleTaxCodeId: string | null;
   categoryId?: string | null;
+  /** Set on one size and colour of a model. */
+  styleId?: string | null;
+  size?: string | null;
+  color?: string | null;
   isActive: boolean;
 }
 

@@ -127,6 +127,21 @@ const SELLS_REPAIRS = new Set([
   'contracting',
 ]);
 
+const SIZED = new Set([
+  'clothing',
+  'electronics',
+  'furniture',
+  'hardware',
+  'ecommerce',
+  'wholesale',
+  'distribution',
+  'factory',
+]);
+
+/** Whether this company's goods come in sizes and colours. */
+export const hasSizes = (sector: string | null | undefined): boolean =>
+  !sector || !Object.hasOwn(HIDDEN_SCREENS, sector) || SIZED.has(sector);
+
 const SCALES = new Set(['grocery', 'bakery', 'restaurant', 'cafe', 'hardware', 'wholesale']);
 
 /** Whether barcodes from a weighing scale make sense at this company's till. */

@@ -21,6 +21,10 @@ export interface CatalogItem {
   /** On a tracked item: what this till's warehouse held when the catalogue was fetched. */
   lots?: Lot[];
   category?: { id: string; nameAr: string; nameEn: string | null } | null;
+  /** On one size and colour of a model: the model, so the till shows it as one tile. */
+  style?: ModelStyle;
+  size?: string | null;
+  color?: string | null;
   /** The company offers running when the catalogue was fetched. */
   offers?: import('@trova/money').Offer[];
   /** A medicine's details (pharmacy). `key` is the ingredient as compared. */
@@ -39,6 +43,40 @@ export interface CatalogItem {
     /** How many base units one scan or tap adds; absent is one. */
     scanQty?: number;
   };
+}
+
+export interface ModelStyle {
+  id: string;
+  nameAr: string;
+  nameEn: string | null;
+  /** In the order they are offered. */
+  sizes: string[];
+  colors: string[];
+}
+
+/** One tile per model (with all its items) and one per item that is not part of a model. */
+export function tiles(
+  items: CatalogItem[],
+): ({ kind: 'item'; item: CatalogItem } | { kind: 'style'; items: CatalogItem[] })[] {
+  const out: ReturnType<typeof tiles> = [];
+  const styles = new Map<string, CatalogItem[]>();
+  for (const item of items) {
+    if (!item.style) {
+      out.push({ kind: 'item', item });
+      continue;
+    }
+    const held = styles.get(item.style.id);
+    if (held) held.push(item);
+    else {
+      const list = [item];
+      styles.set(item.style.id, list);
+      out.push({ kind: 'style', items: list });
+    }
+  }
+  // A search that leaves one size and colour of a model shows that item itself.
+  return out.map((t) =>
+    t.kind === 'style' && t.items.length === 1 ? { kind: 'item', item: t.items[0]! } : t,
+  );
 }
 
 export interface Lot {

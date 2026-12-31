@@ -5,6 +5,7 @@ import { AuthModule } from '../auth/auth.module.js';
 import { AuthzService } from '../authz/authz.service.js';
 import { PermissionGuard } from '../authz/permission.guard.js';
 import { InventoryController } from './inventory.controller.js';
+import { ItemStylesController } from './item-styles.controller.js';
 import { StockAdjustmentsController } from './stock-adjustments.controller.js';
 import { StockCountsController } from './stock-counts.controller.js';
 import { StockCountService } from './stock-count.service.js';
@@ -17,6 +18,7 @@ import { StockService } from './stock.service.js';
   imports: [AuthModule, AccountingModule, ApprovalsModule],
   controllers: [
     InventoryController,
+    ItemStylesController,
     StockAdjustmentsController,
     StockCountsController,
     StockTransfersController,

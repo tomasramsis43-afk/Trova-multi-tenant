@@ -341,6 +341,9 @@ export class PosController {
           salePriceGross: true,
           saleTaxCode: { select: { id: true, rate: true } },
           categoryId: true,
+          size: true,
+          color: true,
+          style: { select: { id: true, nameAr: true, nameEn: true, sizes: true, colors: true } },
         },
         orderBy: { sku: 'asc' },
       });
@@ -372,11 +375,14 @@ export class PosController {
         further.set(b.itemId, [...(further.get(b.itemId) ?? []), b.code]);
       }
       // Added fields only: a till that does not know them ignores them (POS_OFFLINE.md).
-      return items.map(({ salePrice, salePriceGross, saleTaxCode, categoryId, ...item }) => {
+      return items.map((row) => {
+        const { salePrice, salePriceGross, saleTaxCode, categoryId, style, size, color, ...item } =
+          row;
         const price = effectivePrice(listed.get(item.id), { salePrice, salePriceGross })!;
         return {
           ...item,
           category: categories.get(categoryId ?? '') ?? null,
+          ...(style ? { style, size, color } : {}),
           ...(lots && item.tracking !== 'none' ? { lots: lots.get(item.id) ?? [] } : {}),
           unitPrice: price.unitPrice,
           ...(price.gross ? { priceWithTax: price.gross } : {}),
