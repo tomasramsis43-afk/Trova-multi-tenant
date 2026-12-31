@@ -24,7 +24,16 @@ import {
   plusDays,
   type Ctx,
 } from './common.js';
-import { listRates, priceList, rateRuns, ratesOfStay, type NightRates } from './pricing.js';
+import {
+  listRates,
+  monthEnd,
+  priceList,
+  rateRuns,
+  ratesOfStay,
+  rentFor,
+  rentNights,
+  type NightRates,
+} from './pricing.js';
 
 type Reservation = Awaited<ReturnType<typeof lockReservation>>;
 
@@ -38,6 +47,9 @@ export interface CheckoutInput {
   /** The rest stays on the guest's account. */
   onAccount?: boolean;
 }
+
+const rentLabel = (from: Date, to: Date) =>
+  `إيجار من ${from.toISOString().slice(0, 10)} إلى ${to.toISOString().slice(0, 10)}`;
 
 /** The money of a stay: what is held for it, its invoice and what is still to be paid. */
 @Injectable()
@@ -116,6 +128,17 @@ export class StayMoneyService {
     });
     return billOf({
       rates: await this.rates(tx, r, departure),
+      ...(r.monthlyRate
+        ? {
+            rent: rentFor(
+              r.monthlyRate.toFixed(),
+              r.arrival,
+              r.billedUntil ?? r.arrival,
+              departure,
+              baseCurrency,
+            ),
+          }
+        : {}),
       charges: charges.map((c) => ({ qty: c.qty.toFixed(), unitPrice: c.unitPrice.toFixed() })),
       feePercent: settings?.feePercent.toFixed() ?? '0',
       currency: baseCurrency,
@@ -128,8 +151,33 @@ export class StayMoneyService {
     return open?.open ?? '0';
   }
 
+  /** The months of rent already invoiced, oldest first. */
+  private async rentInvoices(tx: TenantTx, reservationId: string) {
+    const rows = await tx.htlRentInvoice.findMany({
+      where: { reservationId },
+      orderBy: { fromDay: 'asc' },
+    });
+    const out = [];
+    for (const row of rows) {
+      const i = await tx.salesInvoice.findUniqueOrThrow({
+        where: { id: row.invoiceId },
+        select: { number: true, total: true },
+      });
+      out.push({
+        invoiceId: row.invoiceId,
+        number: i.number,
+        from: row.fromDay.toISOString().slice(0, 10),
+        to: row.toDay.toISOString().slice(0, 10),
+        total: i.total.toFixed(),
+        owed: await this.owed(tx, row.invoiceId),
+      });
+    }
+    return out;
+  }
+
   /** The bill so far, the money held and the balance. */
   async folio(tx: TenantTx, ctx: Ctx, r: Reservation) {
+    const rent = r.monthlyRate ? await this.rentInvoices(tx, r.id) : [];
     const rows = await this.held(tx, r.id);
     const deposits = add('0', ...rows.map((h) => h.left));
     const payments = rows.map(({ receiptId, number, date, amount, left, reversed }) => ({
@@ -155,27 +203,56 @@ export class StayMoneyService {
         invoiceTotal: invoice?.total.toFixed() ?? null,
         cancelled: Boolean(r.invoiceId) && !(await liveInvoices(tx, [r.invoiceId])).size,
         owed: await this.owed(tx, r.invoiceId),
+        rent,
         deposits,
         payments,
       };
     }
     if (r.status === 'cancelled' || r.status === 'no_show') {
-      return { bill: null, invoiceId: null, deposits, payments };
+      return { bill: null, invoiceId: null, rent, deposits, payments };
     }
     // Leaving early is billed up to today; staying on is billed up to today too.
     const today = toDate(await companyDay(tx, ctx.tenantId));
     const earliest = plusDays(r.arrival, 1);
     // Gone the day they came still pays that night.
-    const early = r.status === 'checked_in' ? (today > earliest ? today : earliest) : null;
+    let early = r.status === 'checked_in' ? (today > earliest ? today : earliest) : null;
+    // Rent already invoiced is not given back by leaving early.
+    if (early && r.billedUntil && early < r.billedUntil) early = r.billedUntil;
     const departure = early && early > r.departure ? early : r.departure;
     const bill = await this.bill(tx, r, departure);
     const now = early && early < r.departure ? await this.bill(tx, r, early) : null;
     return {
       bill: { ...bill, departure: departure.toISOString().slice(0, 10) },
       leaveNow: now ? { ...now, departure: early!.toISOString().slice(0, 10) } : null,
+      nextRent: await this.nextRent(tx, r, today),
+      rent,
       invoiceId: null,
       deposits,
       payments,
+    };
+  }
+
+  /** The month of rent that may be invoiced now: it has started and is not invoiced yet. */
+  private async nextRent(tx: TenantTx, r: Reservation, today: Date) {
+    if (!r.monthlyRate || r.status !== 'checked_in') return null;
+    const from = r.billedUntil ?? r.arrival;
+    if (from >= r.departure || from > today) return null;
+    const end = monthEnd(r.arrival, from);
+    const to = end < r.departure ? end : r.departure;
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const settings = await tx.htlSettings.findFirst();
+    const amount = rentFor(r.monthlyRate.toFixed(), r.arrival, from, to, baseCurrency);
+    const fee = billOf({
+      rates: [],
+      rent: amount,
+      charges: [],
+      feePercent: settings?.feePercent.toFixed() ?? '0',
+      currency: baseCurrency,
+    });
+    return {
+      from: from.toISOString().slice(0, 10),
+      to: to.toISOString().slice(0, 10),
+      total: fee.total,
     };
   }
 
@@ -193,14 +270,17 @@ export class StayMoneyService {
       select: { name: true },
     });
     const folio = await this.folio(tx, ctx, r);
-    let lines: { description: string; qty: string; unitPrice: string; total: string }[] = [];
+    const lines: { description: string; qty: string; unitPrice: string; total: string }[] = [];
     let total = '0';
     let departure = r.departure;
-    /** Debit notes are money owed beside the stay's invoice. */
+    // Months of rent, then the invoice of the stay, then what is not invoiced yet.
+    const rent = r.monthlyRate ? await this.rentInvoices(tx, r.id) : [];
+    const ids = [...rent.map((i) => i.invoiceId), ...(r.invoiceId ? [r.invoiceId] : [])];
+    /** Debit notes are money owed beside those invoices. */
     const extraIds: string[] = [];
-    if (r.invoiceId) {
+    for (const invoiceId of ids) {
       const invoice = await tx.salesInvoice.findUniqueOrThrow({
-        where: { id: r.invoiceId },
+        where: { id: invoiceId },
         select: {
           total: true,
           lines: {
@@ -216,21 +296,23 @@ export class StayMoneyService {
           },
         },
       });
-      lines = invoice.lines.map((l) => ({
-        description: l.description ?? '',
-        qty: l.qty.toFixed(),
-        // Hotel prices are typed with the tax inside: show them that way.
-        unitPrice: (l.grossUnitPrice ?? l.unitPrice).toFixed(),
-        total: add(l.net.toFixed(), l.tax.toFixed()),
-      }));
-      total = invoice.total.toFixed();
+      lines.push(
+        ...invoice.lines.map((l) => ({
+          description: l.description ?? '',
+          qty: l.qty.toFixed(),
+          // Hotel prices are typed with the tax inside: show them that way.
+          unitPrice: (l.grossUnitPrice ?? l.unitPrice).toFixed(),
+          total: add(l.net.toFixed(), l.tax.toFixed()),
+        })),
+      );
+      total = add(total, invoice.total.toFixed());
       // Credit and debit notes raised on it from the sales screens.
       const credits = await tx.salesCreditNote.findMany({
-        where: { invoiceId: r.invoiceId, status: 'posted' },
+        where: { invoiceId, status: 'posted' },
         select: { number: true, total: true },
       });
       const debits = await tx.salesInvoice.findMany({
-        where: { correctsInvoiceId: r.invoiceId, status: 'posted' },
+        where: { correctsInvoiceId: invoiceId, status: 'posted' },
         select: { id: true, number: true, total: true },
       });
       const note = (description: string, amount: string) => ({
@@ -241,14 +323,16 @@ export class StayMoneyService {
       });
       for (const n of credits) {
         lines.push(note(`إشعار دائن ${n.number ?? ''}`, sub('0', n.total.toFixed())));
+        total = sub(total, n.total.toFixed());
       }
       for (const n of debits) {
         lines.push(note(`إشعار مدين ${n.number ?? ''}`, n.total.toFixed()));
+        total = add(total, n.total.toFixed());
       }
-      for (const n of credits) total = sub(total, n.total.toFixed());
-      for (const n of debits) total = add(total, n.total.toFixed());
       extraIds.push(...debits.map((n) => n.id));
-    } else if (folio.bill) {
+    }
+    let open = '0';
+    if (!r.invoiceId && folio.bill && !isZero(folio.bill.total)) {
       departure = toDate(folio.bill.departure);
       const { baseCurrency } = await tx.tenant.findFirstOrThrow({
         select: { baseCurrency: true },
@@ -264,16 +348,21 @@ export class StayMoneyService {
         orderBy: { createdAt: 'asc' },
       });
       const settings = await tx.htlSettings.findFirst();
-      lines = [
-        ...rateRuns(await this.rates(tx, r, departure)).map((run) =>
-          line(`إقامة غرفة ${room.number}`, String(run.nights), run.rate),
-        ),
+      lines.push(
+        ...(r.monthlyRate
+          ? isZero(folio.bill.room)
+            ? []
+            : [line(rentLabel(r.billedUntil ?? r.arrival, departure), '1', folio.bill.room)]
+          : rateRuns(await this.rates(tx, r, departure)).map((run) =>
+              line(`إقامة غرفة ${room.number}`, String(run.nights), run.rate),
+            )),
         ...charges.map((c) => line(c.description, c.qty.toFixed(), c.unitPrice.toFixed())),
         ...(isZero(folio.bill.fee)
           ? []
           : [line(settings?.feeName || 'رسم على الإقامة', '1', folio.bill.fee)]),
-      ];
-      total = folio.bill.total;
+      );
+      total = add(total, folio.bill.total);
+      open = folio.bill.total;
     }
     // Deposits of the stay and the money received against its invoice, each receipt once.
     const receipts = await tx.salesReceipt.findMany({
@@ -281,8 +370,8 @@ export class StayMoneyService {
         reversal: null,
         OR: [
           { htlPayments: { some: { reservationId: r.id } } },
-          ...(r.invoiceId
-            ? [{ allocations: { some: { invoiceId: { in: [r.invoiceId, ...extraIds] } } } }]
+          ...(ids.length
+            ? [{ allocations: { some: { invoiceId: { in: [...ids, ...extraIds] } } } }]
             : []),
         ],
       },
@@ -307,7 +396,7 @@ export class StayMoneyService {
         : add(
             '0',
             ...p.allocations
-              .filter((a) => a.invoiceId === r.invoiceId || extraIds.includes(a.invoiceId))
+              .filter((a) => ids.includes(a.invoiceId) || extraIds.includes(a.invoiceId))
               .map((a) => a.amount.toFixed()),
           );
       if (compare(amount, '0') > 0) {
@@ -315,18 +404,17 @@ export class StayMoneyService {
       }
     }
     const paid = add('0', ...payments.map((p) => p.amount));
-    let extra = '0';
-    for (const id of extraIds) extra = add(extra, await this.owed(tx, id));
-    const balance = r.invoiceId
-      ? add(folio.owed ?? '0', extra)
-      : r.status === 'cancelled' || r.status === 'no_show'
-        ? '0'
-        : sub(total, paid);
+    // What the invoices still owe, plus what is not invoiced less the deposits still held.
+    let balance = '0';
+    if (r.status !== 'cancelled' && r.status !== 'no_show') {
+      for (const id of [...ids, ...extraIds]) balance = add(balance, await this.owed(tx, id));
+      if (!r.invoiceId) balance = sub(add(balance, open), folio.deposits);
+    }
     return {
       type: type.name,
       room: room.number,
       departure: departure.toISOString().slice(0, 10),
-      invoiceNumber: folio.invoiceNumber ?? null,
+      invoiceNumber: ('invoiceNumber' in folio ? folio.invoiceNumber : null) ?? null,
       lines,
       total,
       paid,
@@ -477,9 +565,13 @@ export class StayMoneyService {
     return {
       room: room.number,
       lines: [
-        ...rateRuns(await this.rates(tx, r, departure)).map((run) =>
-          line(roomItem, `إقامة غرفة ${room.number}`, String(run.nights), run.rate),
-        ),
+        ...(r.monthlyRate
+          ? isZero(bill.room)
+            ? []
+            : [line(roomItem, rentLabel(r.billedUntil ?? r.arrival, departure), '1', bill.room)]
+          : rateRuns(await this.rates(tx, r, departure)).map((run) =>
+              line(roomItem, `إقامة غرفة ${room.number}`, String(run.nights), run.rate),
+            )),
         // Goods bill as themselves, so they leave the store with the invoice.
         ...charges.map((c) =>
           line(c.itemId ?? serviceItem!, c.description, c.qty.toFixed(), c.unitPrice.toFixed()),
@@ -622,6 +714,9 @@ export class StayMoneyService {
     if (departure < least || departure > most) {
       throw new BadRequestException({ code: 'DATES_INVALID' });
     }
+    if (r.billedUntil && departure < r.billedUntil) {
+      throw new ConflictException({ code: 'RENT_BILLED' });
+    }
   }
 
   /**
@@ -649,6 +744,12 @@ export class StayMoneyService {
       held.push(...(await this.held(tx, s.r.id)).filter((h) => h.customerId === first.customerId));
     }
     const deposits = add('0', ...held.map((h) => h.left));
+    if (isZero(expected)) {
+      // Rent invoiced to the end and no extras: the guest leaves with nothing left to invoice.
+      if (compare(input.amount, '0') !== 0) throw new ConflictException({ code: 'STAY_CHANGED' });
+      await this.depart(tx, ctx, stays, null, { total: '0', paid: '0', onAccount: '0' });
+      return { invoiceId: null, receiptId: null };
+    }
     const draft = await this.invoice(tx, ctx, stays, memo);
     const { total } = await tx.salesInvoice.findUniqueOrThrow({
       where: { id: draft.id },
@@ -696,10 +797,28 @@ export class StayMoneyService {
       });
       receiptId = receipt.id;
     }
+    await this.depart(tx, ctx, stays, draft.id, {
+      total: invoiceTotal,
+      paid: input.amount,
+      onAccount: sub(rest, input.amount),
+    });
+    return { invoiceId: draft.id, receiptId };
+  }
+
+  /** Marks the stays left and sends their rooms to cleaning. */
+  private async depart(
+    tx: TenantTx,
+    ctx: Ctx,
+    stays: { r: Reservation; departure: Date }[],
+    invoiceId: string | null,
+    money: { total: string; paid: string; onAccount: string },
+  ) {
     for (const { r, departure } of stays) {
       // A listed booking keeps the nights that were billed, so reports read them as invoiced.
       let nightRates: NightRates | undefined;
-      if (r.nightRates) {
+      if (r.monthlyRate) {
+        nightRates = rentNights(r.monthlyRate.toFixed(), r.arrival, departure);
+      } else if (r.nightRates) {
         const { typeId } = await tx.htlRoom.findUniqueOrThrow({
           where: { id: r.roomId },
           select: { typeId: true },
@@ -718,7 +837,7 @@ export class StayMoneyService {
           status: 'checked_out',
           checkedOutAt: new Date(),
           departure,
-          invoiceId: draft.id,
+          invoiceId,
           ...(nightRates ? { nightRates } : {}),
         },
         select: { id: true },
@@ -728,14 +847,87 @@ export class StayMoneyService {
         data: { state: 'dirty' },
         select: { id: true },
       });
-      await audit(tx, ctx, 'check_out', 'htl_reservation', r.id, {
-        invoiceId: draft.id,
-        total: invoiceTotal,
-        paid: input.amount,
-        onAccount: sub(rest, input.amount),
-      });
+      await audit(tx, ctx, 'check_out', 'htl_reservation', r.id, { invoiceId, ...money });
     }
-    return { invoiceId: draft.id, receiptId };
+  }
+
+  /** Invoices the next month of rent while the tenant stays; it goes on their account. */
+  async billRent(tx: TenantTx, ctx: Ctx, scope: BranchScope, id: string, input: { from: string }) {
+    const r = await lockReservation(tx, scope, id);
+    if (r.status !== 'checked_in') throw new ConflictException({ code: 'NOT_CHECKED_IN' });
+    const today = toDate(await companyDay(tx, ctx.tenantId));
+    const next = await this.nextRent(tx, r, today);
+    if (!next) throw new ConflictException({ code: 'NO_RENT_DUE' });
+    // Named by its first day, so a second click does not bill the month after.
+    if (next.from !== input.from) throw new ConflictException({ code: 'STAY_CHANGED' });
+    await tx.$executeRaw`SELECT 1 FROM customers WHERE id = ${r.customerId}::uuid FOR UPDATE`;
+    const from = toDate(next.from);
+    const to = toDate(next.to);
+    const room = await tx.htlRoom.findUniqueOrThrow({
+      where: { id: r.roomId },
+      select: { number: true },
+    });
+    const { baseCurrency } = await tx.tenant.findFirstOrThrow({ select: { baseCurrency: true } });
+    const settings = await tx.htlSettings.findFirst();
+    const bill = billOf({
+      rates: [],
+      rent: rentFor(r.monthlyRate!.toFixed(), r.arrival, from, to, baseCurrency),
+      charges: [],
+      feePercent: settings?.feePercent.toFixed() ?? '0',
+      currency: baseCurrency,
+    });
+    const roomItem = await this.item(tx, ctx, 'roomItemId');
+    const line = (itemId: string, description: string, unitPrice: string) => ({
+      itemId,
+      description,
+      qty: '1',
+      unitPrice,
+      priceIncludesTax: true as const,
+      taxCodeId: r.taxCodeId,
+    });
+    const own = deskScope(r.branchId);
+    const doc = await this.invoices.createDraft(tx, ctx, own, {
+      customerId: r.customerId,
+      warehouseId: await this.warehouse(tx, r.branchId),
+      date: today,
+      memo: `حجز ${r.number}، غرفة ${room.number}`,
+      lines: [
+        line(roomItem, `${rentLabel(from, to)}، غرفة ${room.number}`, bill.room),
+        ...(isZero(bill.fee)
+          ? []
+          : [
+              line(
+                await this.item(tx, ctx, 'serviceItemId'),
+                settings?.feeName || 'رسم على الإقامة',
+                bill.fee,
+              ),
+            ]),
+      ],
+    });
+    // Nothing is paid now: the whole of it counts against the credit limit.
+    const posted = await this.invoices.postOrSubmit(tx, ctx, own, doc.id, '0');
+    if (posted.status !== 'posted') throw new ConflictException({ code: 'FEE_NEEDS_APPROVAL' });
+    await tx.htlRentInvoice.create({
+      data: {
+        tenantId: ctx.tenantId,
+        reservationId: id,
+        invoiceId: doc.id,
+        fromDay: from,
+        toDay: to,
+      },
+      select: { id: true },
+    });
+    await tx.htlReservation.update({
+      where: { id },
+      data: { billedUntil: to },
+      select: { id: true },
+    });
+    await audit(tx, ctx, 'rent.invoice', 'htl_reservation', id, {
+      invoiceId: doc.id,
+      from: next.from,
+      to: next.to,
+    });
+    return { invoiceId: doc.id };
   }
 
   /** The guest leaves; a room of a group leaves with the group. */
@@ -773,16 +965,23 @@ export class StayMoneyService {
     return this.settle(tx, ctx, stays, input, memo);
   }
 
-  /** Money for a stay already left, against its invoice. */
+  /** Money against a month of rent, or against the invoice of a stay already left. */
   async collect(
     tx: TenantTx,
     ctx: Ctx,
     scope: BranchScope,
     id: string,
-    input: { requestId: string; accountId: string; amount: string },
+    input: { requestId: string; accountId: string; amount: string; invoiceId?: string },
   ) {
     const r = await lockReservation(tx, scope, id);
-    if (r.status !== 'checked_out' || !r.invoiceId) {
+    const rent = input.invoiceId
+      ? await tx.htlRentInvoice.findFirst({
+          where: { reservationId: id, invoiceId: input.invoiceId },
+          select: { invoiceId: true },
+        })
+      : null;
+    const target = input.invoiceId ?? r.invoiceId;
+    if (!rent && (r.status !== 'checked_out' || !target || target !== r.invoiceId)) {
       throw new ConflictException({ code: 'NOT_CHECKED_OUT' });
     }
     const sent = await tx.salesReceipt.findFirst({
@@ -790,12 +989,12 @@ export class StayMoneyService {
       select: { id: true, number: true, allocations: { select: { invoiceId: true } } },
     });
     if (sent) {
-      if (!sent.allocations.some((a) => a.invoiceId === r.invoiceId)) {
+      if (!sent.allocations.some((a) => a.invoiceId === target)) {
         throw new ConflictException({ code: 'REQUEST_ID_REUSED' });
       }
       return { receiptId: sent.id, number: sent.number };
     }
-    const owed = await this.owed(tx, r.invoiceId);
+    const owed = await this.owed(tx, target);
     if (compare(input.amount, '0') <= 0 || compare(input.amount, owed) > 0) {
       throw new ConflictException({ code: 'STAY_CHANGED' });
     }
@@ -806,7 +1005,7 @@ export class StayMoneyService {
       accountId: input.accountId,
       date: toDate(await companyDay(tx, ctx.tenantId)),
       amount: input.amount,
-      allocations: [{ invoiceId: r.invoiceId, amount: input.amount }],
+      allocations: [{ invoiceId: target!, amount: input.amount }],
     });
     await audit(tx, ctx, 'collect', 'htl_reservation', id, { amount: input.amount });
     return { receiptId: receipt.id, number: receipt.number };

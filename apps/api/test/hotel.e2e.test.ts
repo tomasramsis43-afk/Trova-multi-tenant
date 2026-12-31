@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { billOf } from '../src/hotel/common.js';
+import { addMonths, rentFor } from '../src/hotel/pricing.js';
 import {
   company,
   get,
@@ -617,5 +618,93 @@ describe('a group deposit', () => {
     expect((await folio(c, a!)).deposits).toBe('0');
     await send(c.s, 'post', `/v1/hotel/reservations/${b}/cancel`, {}).expect(200);
     expect((await folio(c, last!)).deposits).toBe('300');
+  });
+});
+
+describe('monthly rent', () => {
+  const monthly = async (x: X, months: string) => {
+    const r1 = await x.room('101');
+    return (
+      await send(x.c.s, 'post', '/v1/hotel/reservations', {
+        roomId: r1,
+        customerId: x.guest,
+        arrival: day(0),
+        departure: months,
+        monthlyRate: '3000',
+        taxCodeId: x.tax,
+      }).expect(201)
+    ).body.id as string;
+  };
+  const after = (n: number, extra = 0) => {
+    const d = addMonths(new Date(`${day(0)}T00:00:00Z`), n);
+    return new Date(d.getTime() + extra * 86_400_000).toISOString().slice(0, 10);
+  };
+
+  it('charges whole months their price and part of a month by its days', () => {
+    const date = (s: string) => new Date(`${s}T00:00:00Z`);
+    const jan31 = date('2027-01-31');
+    expect(addMonths(jan31, 1).toISOString().slice(0, 10)).toBe('2027-02-28');
+    expect(addMonths(jan31, 2).toISOString().slice(0, 10)).toBe('2027-03-31');
+    expect(rentFor('3000', jan31, jan31, date('2027-03-31'), 'SAR')).toBe('6000.00');
+    // Ten days of the third month, which has 30 days.
+    expect(rentFor('3000', jan31, jan31, date('2027-04-10'), 'SAR')).toBe('7000.00');
+  });
+
+  it('invoices each month while the tenant stays and the rest at check-out', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const id = await monthly(x, after(2));
+    expect(Number((await folio(c, id)).bill.total)).toBe(6000);
+    // Rent is invoiced only once the tenant is in.
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(409);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(201);
+    // A second click bills nothing, and next month has not started.
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(409);
+    const billed = await folio(c, id);
+    expect(billed).toMatchObject({ billedUntil: after(1), nextRent: null });
+    expect(billed.rent).toMatchObject([{ total: '3000', owed: '3000' }]);
+    expect(Number(billed.bill.total)).toBe(3000);
+    // What is invoiced cannot be taken back by shortening the stay or changing the price.
+    await send(c.s, 'patch', `/v1/hotel/reservations/${id}`, { departure: day(3) }).expect(409);
+    await send(c.s, 'patch', `/v1/hotel/reservations/${id}`, { monthlyRate: '1' }).expect(409);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '3000',
+      invoiceId: billed.rent[0].invoiceId,
+    }).expect(201);
+    const statement = (await get(c.s, `/v1/hotel/reservations/${id}/statement`).expect(200)).body;
+    expect(statement).toMatchObject({ total: '6000', paid: '3000', balance: '3000' });
+
+    const out = await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: after(2),
+      total: '3000.00',
+      amount: '3000',
+      accountId: x.cash,
+    }).expect(200);
+    expect(out.body.invoiceId).toBeTruthy();
+    expect(await folio(c, id)).toMatchObject({ status: 'checked_out', owed: '0' });
+    const revenue = (
+      await get(c.s, `/v1/reports/hotel-revenue?from=${day(0)}&to=${day(0)}`).expect(200)
+    ).body;
+    const total = revenue.rows.reduce((s: number, r: { total: string }) => s + Number(r.total), 0);
+    expect(total).toBe(6000);
+  });
+
+  it('lets a tenant leave with nothing left to invoice', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const id = await monthly(x, after(1));
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(201);
+    const out = await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: after(1),
+      total: '0.00',
+      amount: '0',
+    }).expect(200);
+    expect(out.body.invoiceId).toBeNull();
   });
 });

@@ -6232,6 +6232,7 @@ model HtlRoomType {
   name         String
   nightlyPrice Decimal  @map("nightly_price") @db.Decimal(20, 6)
   weekendPrice Decimal? @map("weekend_price") @db.Decimal(20, 6)
+  monthlyPrice Decimal? @map("monthly_price") @db.Decimal(20, 6)
   maxGuests    Int      @default(2) @map("max_guests")
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -6254,6 +6255,21 @@ model HtlGroup {
   @@unique([tenantId, id])
   @@index([tenantId, createdAt])
   @@map("htl_groups")
+}
+
+/// A month of rent invoiced while the tenant stays.
+model HtlRentInvoice {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  reservationId String   @map("reservation_id") @db.Uuid
+  invoiceId     String   @map("invoice_id") @db.Uuid
+  fromDay       DateTime @map("from_day") @db.Date
+  toDay         DateTime @map("to_day") @db.Date
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([tenantId, invoiceId], map: "htl_rent_invoices_invoice_key")
+  @@unique([tenantId, reservationId, fromDay], map: "htl_rent_invoices_period_key")
+  @@map("htl_rent_invoices")
 }
 
 model HtlSeason {
@@ -6302,6 +6318,9 @@ model HtlReservation {
   nightlyRate  Decimal   @map("nightly_rate") @db.Decimal(20, 6)
   /// The price of each night ("2027-01-01": "250") of a booking priced from the list; null = one rate.
   nightRates   Json?     @map("night_rates")
+  /// Set: the stay is rented by the month.
+  monthlyRate  Decimal?  @map("monthly_rate") @db.Decimal(20, 6)
+  billedUntil  DateTime? @map("billed_until") @db.Date
   taxCodeId    String    @map("tax_code_id") @db.Uuid
   adults       Int       @default(1)
   children     Int       @default(0)

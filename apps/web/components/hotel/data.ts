@@ -15,6 +15,7 @@ export interface RoomType {
   name: string;
   nightlyPrice: string;
   weekendPrice: string | null;
+  monthlyPrice: string | null;
   maxGuests: number;
   isActive: boolean;
 }
@@ -61,6 +62,7 @@ export interface FreeRoom {
   nightlyPrice: string;
   total: string;
   varies: boolean;
+  monthlyPrice: string | null;
   maxGuests: number;
 }
 export type Status = 'booked' | 'checked_in' | 'checked_out' | 'cancelled' | 'no_show';
@@ -73,6 +75,7 @@ export interface ReservationRow {
   arrival: string;
   departure: string;
   nightlyRate: string;
+  monthlyRate: string | null;
 }
 export interface Guest {
   name: string;
@@ -96,7 +99,20 @@ export interface Payment {
   left: string;
   reversed: boolean;
 }
+export interface Rent {
+  invoiceId: string;
+  number: string;
+  from: string;
+  to: string;
+  total: string;
+  owed: string;
+}
 export interface Stay extends ReservationRow {
+  /** Set for an apartment let by the month; rent is invoiced month by month. */
+  monthlyRate: string | null;
+  billedUntil: string | null;
+  rent?: Rent[];
+  nextRent?: { from: string; to: string; total: string } | null;
   branchId: string;
   roomId: string;
   customerId: string;

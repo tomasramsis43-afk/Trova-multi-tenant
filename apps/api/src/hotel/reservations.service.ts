@@ -22,7 +22,7 @@ import {
   type Ctx,
 } from './common.js';
 import { StayMoneyService } from './money.service.js';
-import { listRates, priceList, type NightRates } from './pricing.js';
+import { listRates, priceList, rentNights, type NightRates } from './pricing.js';
 
 export interface GuestInput {
   name: string;
@@ -37,6 +37,7 @@ export interface ReservationInput {
   departure: string;
   /** Absent: priced from the list, night by night. */
   nightlyRate?: string;
+  monthlyRate?: string;
   taxCodeId: string;
   adults?: number;
   children?: number;
@@ -50,6 +51,7 @@ export type ReservationPatch = Partial<
     | 'arrival'
     | 'departure'
     | 'nightlyRate'
+    | 'monthlyRate'
     | 'adults'
     | 'children'
     | 'notes'
@@ -110,6 +112,7 @@ export class ReservationsService {
       arrival: iso(r.arrival),
       departure: iso(r.departure),
       nightlyRate: r.nightlyRate.toFixed(),
+      monthlyRate: r.monthlyRate?.toFixed() ?? null,
     }));
   }
 
@@ -148,6 +151,8 @@ export class ReservationsService {
       departure: iso(r.departure),
       today: iso(await this.today(tx, ctx)),
       nightlyRate: r.nightlyRate.toFixed(),
+      monthlyRate: r.monthlyRate?.toFixed() ?? null,
+      billedUntil: r.billedUntil ? iso(r.billedUntil) : null,
       nightRates: r.nightRates
         ? Object.entries(r.nightRates as NightRates)
             .sort(([a], [b]) => a.localeCompare(b))
@@ -238,9 +243,14 @@ export class ReservationsService {
       where: { id: room.branchId },
       select: { code: true },
     });
-    const nightRates = input.nightlyRate
-      ? null
-      : listRates(await priceList(tx), room.typeId, arrival, nightsBetween(arrival, departure));
+    if (input.monthlyRate && input.nightlyRate) {
+      throw new BadRequestException({ code: 'DATES_INVALID' });
+    }
+    const nightRates = input.monthlyRate
+      ? rentNights(input.monthlyRate, arrival, departure)
+      : input.nightlyRate
+        ? null
+        : listRates(await priceList(tx), room.typeId, arrival, nightsBetween(arrival, departure));
     const number = await nextSalesNumber(
       tx,
       ctx.tenantId,
@@ -260,6 +270,7 @@ export class ReservationsService {
         departure,
         nightlyRate: input.nightlyRate ?? Object.values(nightRates!)[0]!,
         ...(nightRates ? { nightRates } : {}),
+        ...(input.monthlyRate ? { monthlyRate: input.monthlyRate } : {}),
         taxCodeId: input.taxCodeId,
         adults: input.adults ?? 1,
         children: input.children ?? 0,
@@ -312,8 +323,21 @@ export class ReservationsService {
     // A booking priced from the list keeps the nights agreed and prices the new ones.
     const dated =
       arrival.getTime() !== r.arrival.getTime() || departure.getTime() !== r.departure.getTime();
+    // A rented stay stays rented; a typed night price does not apply to it, nor a month's to nights.
+    if (r.monthlyRate ? input.nightlyRate : input.monthlyRate) {
+      throw new ConflictException({ code: 'PRICING_FIXED' });
+    }
+    const monthly = input.monthlyRate ?? r.monthlyRate?.toFixed();
+    if (r.billedUntil) {
+      // Months already invoiced are settled: their price, start and end do not move.
+      if (departure < r.billedUntil || input.monthlyRate || input.taxCodeId) {
+        throw new ConflictException({ code: 'RENT_BILLED' });
+      }
+    }
+    const rented =
+      monthly && (dated || input.monthlyRate) ? rentNights(monthly, arrival, departure) : undefined;
     const nightRates =
-      !input.nightlyRate && r.nightRates && dated
+      !monthly && !input.nightlyRate && r.nightRates && dated
         ? listRates(
             await priceList(tx),
             room.typeId,
@@ -330,6 +354,8 @@ export class ReservationsService {
         departure,
         ...(input.nightlyRate ? { nightlyRate: input.nightlyRate, nightRates: Prisma.DbNull } : {}),
         ...(nightRates ? { nightRates, nightlyRate: Object.values(nightRates)[0]! } : {}),
+        ...(rented ? { nightRates: rented, nightlyRate: Object.values(rented)[0]! } : {}),
+        ...(input.monthlyRate ? { monthlyRate: input.monthlyRate } : {}),
         ...(input.adults === undefined ? {} : { adults: input.adults }),
         ...(input.children === undefined ? {} : { children: input.children }),
         ...(input.notes === undefined ? {} : { notes: input.notes }),

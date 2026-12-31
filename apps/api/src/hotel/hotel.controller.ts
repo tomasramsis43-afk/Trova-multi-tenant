@@ -45,6 +45,7 @@ const Type = {
   name: text(80),
   nightlyPrice: positive,
   weekendPrice: positive.nullable().optional(),
+  monthlyPrice: positive.nullable().optional(),
   maxGuests: z.number().int().min(1).max(20).optional(),
 };
 const TypeBody = z.strictObject(Type);
@@ -75,6 +76,8 @@ const Reservation = {
   arrival: DateOnly,
   departure: DateOnly,
   nightlyRate: positive.optional(),
+  /** Rented by the month at this price, instead of night by night. */
+  monthlyRate: positive.optional(),
   adults: count.min(1).optional(),
   children: count.optional(),
   notes: text(500).nullable().optional(),
@@ -142,6 +145,9 @@ const GroupCheckoutBody = z.strictObject({
 });
 const CloseBody = z.strictObject({ fee: money.optional(), accountId: uuid.optional() }).optional();
 const PaymentBody = z.strictObject({ requestId: uuid, accountId: uuid, amount: positive });
+// A month of rent by name, so two clicks cannot bill two months.
+const RentBody = z.strictObject({ from: DateOnly });
+const CollectBody = z.strictObject({ ...PaymentBody.shape, invoiceId: uuid.optional() });
 const CheckoutBody = z.strictObject({
   departure: DateOnly,
   total: money,
@@ -598,6 +604,19 @@ export class HotelController {
     return inTenant(this.prisma, req, (tx) => this.money.checkout(tx, ctxOf(req), scope, id, body));
   }
 
+  @Post('reservations/:id/rent')
+  @HttpCode(201)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  billRent(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RentBody)) body: z.infer<typeof RentBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.money.billRent(tx, ctxOf(req), scope, id, body));
+  }
+
   @Post('reservations/:id/collect')
   @HttpCode(201)
   @RequirePermission('hotel.collect')
@@ -605,7 +624,7 @@ export class HotelController {
   collect(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodPipe(PaymentBody)) body: z.infer<typeof PaymentBody>,
+    @Body(new ZodPipe(CollectBody)) body: z.infer<typeof CollectBody>,
   ) {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) => this.money.collect(tx, ctxOf(req), scope, id, body));

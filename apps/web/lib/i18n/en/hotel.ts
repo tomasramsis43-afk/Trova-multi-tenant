@@ -222,4 +222,23 @@ export const hotel: Dictionary = {
   'بدون عامل (إلغاء التوزيع)': 'No worker (unassign)',
   'دفعة المجموعة تبقى لباقي الغرف ما لم تُخصم منها رسوم إلغاء.':
     'The group deposit stays with the other rooms unless a cancellation fee is taken from it.',
+  شهريًا: 'per month',
+  'شهريًا {amount}': 'Monthly {amount}',
+  'طريقة التسعير': 'Pricing',
+  بالليلة: 'By the night',
+  'إيجار شهري': 'Monthly rent',
+  'الإيجار الشهري شامل الضريبة': 'Monthly rent, tax included',
+  'الإيجار الشهري شامل الضريبة (اختياري)': 'Monthly rent incl. tax (optional)',
+  'تصدر فاتورة كل شهر من يوم الوصول.':
+    'One invoice is issued per month, counted from the arrival day.',
+  'بعد إصدار فاتورة إيجار لا يتغير السعر ولا الضريبة.':
+    'After a rent invoice is issued, the price and tax cannot change.',
+  'فواتير الإيجار': 'Rent invoices',
+  'إصدار فاتورة الشهر {amount}': 'Invoice this month {amount}',
+  تحصيل: 'Collect',
+  'لا يوجد إيجار مستحق الآن.': 'No rent is due now.',
+  'صدرت فاتورة إيجار: لا يمكن تغيير السعر أو الضريبة أو تقصير المدة عنها.':
+    'Rent has been invoiced: the price, the tax and an earlier departure cannot change.',
+  'لا يمكن تحويل الحجز بين السعر الليلي والإيجار الشهري.':
+    'A booking cannot switch between nightly price and monthly rent.',
 };

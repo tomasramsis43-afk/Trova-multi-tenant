@@ -20,6 +20,7 @@ export interface TypeInput {
   name?: string;
   nightlyPrice?: string;
   weekendPrice?: string | null;
+  monthlyPrice?: string | null;
   maxGuests?: number;
   isActive?: boolean;
 }
@@ -106,6 +107,7 @@ export class RoomsService {
       name: t.name,
       nightlyPrice: t.nightlyPrice.toFixed(),
       weekendPrice: t.weekendPrice?.toFixed() ?? null,
+      monthlyPrice: t.monthlyPrice?.toFixed() ?? null,
       maxGuests: t.maxGuests,
       isActive: t.isActive,
     }));
@@ -420,6 +422,7 @@ export class RoomsService {
         /** The room alone over the whole period at list prices, without the fee. */
         total: add('0', ...roomTotal(rates, baseCurrency)),
         varies: new Set(rates).size > 1,
+        monthlyPrice: t.monthlyPrice?.toFixed() ?? null,
         maxGuests: t.maxGuests,
       });
     }

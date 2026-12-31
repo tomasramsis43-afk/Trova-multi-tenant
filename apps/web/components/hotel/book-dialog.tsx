@@ -40,6 +40,8 @@ export function BookDialog({
   const [adults, setAdults] = useState('1');
   const [notes, setNotes] = useState('');
   const [source, setSource] = useState('');
+  const [monthly, setMonthly] = useState(false);
+  const [rent, setRent] = useState('');
   const { busy, error, save } = useSave(onSaved);
   const valid_period = arrival >= today && departure > arrival;
   const free = useLoad(
@@ -53,12 +55,16 @@ export function BookDialog({
   const chosen = free.data?.find((r) => r.id === room);
   // Empty means the price list: each night at its own weekday or season price.
   const price = latin(rate);
+  // A month's rent starts from the room type's price and may be agreed otherwise.
+  const rentText = latin(rent || (chosen?.monthlyPrice ?? ''));
   const valid =
     valid_period &&
     chosen !== undefined &&
     customerId !== '' &&
     taxCodeId !== '' &&
-    (rate === '' || (isMoney(price) && Number(price) > 0));
+    (monthly
+      ? isMoney(rentText) && Number(rentText) > 0
+      : rate === '' || (isMoney(price) && Number(price) > 0));
 
   return (
     <Dialog
@@ -78,7 +84,11 @@ export function BookDialog({
                   customerId,
                   arrival,
                   departure,
-                  ...(rate === '' ? {} : { nightlyRate: price }),
+                  ...(monthly
+                    ? { monthlyRate: rentText }
+                    : rate === ''
+                      ? {}
+                      : { nightlyRate: price }),
                   source: source || null,
                   taxCodeId,
                   adults: Math.min(20, Math.max(1, Number(latin(adults)) || 1)),
@@ -122,19 +132,39 @@ export function BookDialog({
         label={tr('النزيل')}
         onChange={setCustomer}
       />
-      <Field
-        label={tr('سعر الليلة شامل الضريبة (اختياري)')}
-        hint={tr('اتركه فارغًا للتسعير من قائمة الأسعار حسب اليوم والموسم.')}
-        inputMode="decimal"
-        value={rate}
-        onChange={(e) => setRate(e.target.value)}
-      />
-      {chosen && rate === '' ? (
-        <p>
-          {tr('قيمة الإقامة دون الرسوم {amount}', { amount: formatAmount(chosen.total) })}
-          {chosen.varies ? ` · ${tr('تختلف الأسعار بين الليالي')}` : ''}
-        </p>
-      ) : null}
+      <SelectField
+        label={tr('طريقة التسعير')}
+        value={monthly ? 'month' : 'night'}
+        onChange={(e) => setMonthly(e.target.value === 'month')}
+      >
+        <option value="night">{tr('بالليلة')}</option>
+        <option value="month">{tr('إيجار شهري')}</option>
+      </SelectField>
+      {monthly ? (
+        <Field
+          label={tr('الإيجار الشهري شامل الضريبة')}
+          hint={tr('تصدر فاتورة كل شهر من يوم الوصول.')}
+          inputMode="decimal"
+          value={rent || (chosen?.monthlyPrice ?? '')}
+          onChange={(e) => setRent(e.target.value)}
+        />
+      ) : (
+        <>
+          <Field
+            label={tr('سعر الليلة شامل الضريبة (اختياري)')}
+            hint={tr('اتركه فارغًا للتسعير من قائمة الأسعار حسب اليوم والموسم.')}
+            inputMode="decimal"
+            value={rate}
+            onChange={(e) => setRate(e.target.value)}
+          />
+          {chosen && rate === '' ? (
+            <p>
+              {tr('قيمة الإقامة دون الرسوم {amount}', { amount: formatAmount(chosen.total) })}
+              {chosen.varies ? ` · ${tr('تختلف الأسعار بين الليالي')}` : ''}
+            </p>
+          ) : null}
+        </>
+      )}
       <SelectField
         label={tr('مصدر الحجز')}
         value={source}

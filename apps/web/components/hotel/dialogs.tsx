@@ -40,6 +40,7 @@ export function MoneyDialog({
   options,
   initial,
   path,
+  extra,
   onClose,
   onSaved,
 }: {
@@ -48,6 +49,7 @@ export function MoneyDialog({
   options: Options;
   initial: string;
   path: string;
+  extra?: Record<string, string>;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -71,7 +73,7 @@ export function MoneyDialog({
             void save(() =>
               api(`${HOTEL}/${path}`, {
                 method: 'POST',
-                body: { requestId, accountId, amount: value },
+                body: { requestId, accountId, amount: value, ...extra },
               }),
             )
           }

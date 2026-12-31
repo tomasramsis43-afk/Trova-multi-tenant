@@ -2146,6 +2146,7 @@ describe('everything that did not opt in', () => {
         'scoped HotelController.group',
         'scoped HotelController.groupList',
         'scoped HotelController.leaveGroup',
+        'scoped HotelController.billRent',
         'scoped HotelController.assign',
         'scoped HotelController.items',
         'scoped HotelController.statement',
