@@ -117,7 +117,7 @@ export class PublicShopController {
               take: q.limit,
             })
           : await this.byPrice(tx, where, currency, settings.priceListId, q);
-      return { rows: await publicProducts(tx, currency, settings, rows), total };
+      return { rows: await publicProducts(tx, currency, settings, rows, site.tenantId), total };
     });
   }
 
@@ -175,7 +175,7 @@ export class PublicShopController {
       });
       if (!p) throw new NotFoundException({ code: 'PRODUCT_NOT_FOUND' });
       const currency = await currencyOf(tx, site.tenantId);
-      const [view] = await publicProducts(tx, currency, settings, [p]);
+      const [view] = await publicProducts(tx, currency, settings, [p], site.tenantId);
       const root = p.parentId ?? p.id;
       const family = await tx.shopProduct.findMany({
         where: { ...SELLABLE, OR: [{ id: root }, { parentId: root }] },

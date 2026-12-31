@@ -18,6 +18,8 @@ export interface PublicProduct {
   categoryId: string | null;
   hasVariants?: boolean;
   left?: number | null;
+  /** The name of a company offer running on it. */
+  offer?: string | null;
 }
 
 export interface ProductDetail extends PublicProduct {
@@ -96,6 +98,9 @@ export interface QuoteLine {
   qty: number;
   price: string | null;
   total: string | null;
+  /** The offer taken off this line, and what the line came to before it. */
+  offer?: string;
+  fullTotal?: string;
   problem: null | 'GONE' | 'OUT' | 'SHORT';
   left?: number | null;
 }

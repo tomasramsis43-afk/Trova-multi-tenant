@@ -7,14 +7,17 @@ import {
   currencyDecimals,
   div,
   mul,
+  offerDiscount,
+  offerDiscounts,
   roundToCurrency,
   splitGrossLine,
   sub,
 } from '@trova/money';
-import { fmt } from '../accounting/dates.js';
+import { fmt, toDate } from '../accounting/dates.js';
 import { today } from '../projects/projects.service.js';
 import { lineAmounts } from '../sales/line-math.js';
 import { effectivePrice, listedPrice, type Price } from '../sales/list-prices.js';
+import { offersOn } from '../sales/offers.js';
 import { availability } from './availability.js';
 
 /** Stock at or under this is "low", the only case in which a visitor is told a number. */
@@ -134,20 +137,26 @@ function shopLine(qty: string, price: Price, discount: string, rate: string, cur
   };
 }
 
-/** What a stored goods line came to before the coupon, tax included. */
+/** The company offers running in the shop today, by item. */
+export async function shopOffers(tx: TenantTx, tenantId: string, itemIds: string[]) {
+  return offersOn(tx, toDate(await today(tx, tenantId)), itemIds);
+}
+
+/** What a stored goods line came to before the coupon, offers and tax included. */
 export const beforeDiscount = (
   l: {
     qty: { toString(): string };
     unitPrice: { toFixed(): string };
     grossUnitPrice: { toFixed(): string } | null;
     taxRate: { toFixed(): string };
+    offerDiscount: { toFixed(): string };
   },
   currency: string,
 ): string =>
   shopLine(
     String(l.qty),
     { unitPrice: l.unitPrice.toFixed(), gross: l.grossUnitPrice?.toFixed() ?? null },
-    '0',
+    l.offerDiscount.toFixed(),
     l.taxRate.toFixed(),
     currency,
   ).total;
@@ -244,6 +253,7 @@ interface PricedLine {
   discount: string;
   grossUnitPrice: string | null;
   grossDiscount: string | null;
+  offerDiscount: string;
   net: string;
   tax: string;
 }
@@ -280,12 +290,46 @@ export async function priceCart(
   const prices = await shopPrices(tx, shop.priceListId);
   const zero = roundToCurrency('0', currency);
 
+  // Offers come off before any coupon, on what can be sold, as at the till.
+  const offers = await shopOffers(
+    tx,
+    shop.tenantId,
+    products.map((p) => p.itemId),
+  );
+  const asked = input.map(({ productId, qty }) => {
+    const p = byId.get(productId);
+    if (!p) return { itemId: productId, qty: '0', unitPrice: '0' };
+    const price = effectivePrice(prices.get(p.itemId), p.item)!;
+    const out = unitsLeft(stock.get(p.itemId)) === 0;
+    return {
+      itemId: p.itemId,
+      qty: out ? '0' : String(qty),
+      unitPrice: price.gross ?? price.unitPrice,
+    };
+  });
+  const offs = offerDiscounts(asked, (id) => offers.get(id) ?? [], currency);
+  /** The name of the offer that cut the most from a line. */
+  const offerName = (i: number) => {
+    const l = asked[i]!;
+    const worth = (o: typeof offers extends Map<string, (infer O)[]> ? O : never) =>
+      offerDiscount(
+        [o],
+        add('0', ...asked.filter((a) => a.itemId === l.itemId).map((a) => a.qty)),
+        l.unitPrice,
+        currency,
+      );
+    return (offers.get(l.itemId) ?? []).reduce<{ name: string; off: string } | null>((best, o) => {
+      const off = worth(o);
+      return compare(off, best?.off ?? '0') > 0 ? { name: o.name, off } : best;
+    }, null)?.name;
+  };
+
   const stored: PricedLine[] = [];
   /** The price of each goods line in `stored`, for working it out again under a coupon. */
   const sold: Price[] = [];
   let goods = zero;
   let tax = zero;
-  const lines = input.map(({ productId, qty }) => {
+  const lines = input.map(({ productId, qty }, i) => {
     const p = byId.get(productId);
     if (!p) {
       return {
@@ -300,7 +344,9 @@ export async function priceCart(
     }
     const price = effectivePrice(prices.get(p.itemId), p.item)!;
     const rate = p.item.saleTaxCode!.rate.toFixed();
-    const { columns, total } = shopLine(String(qty), price, '0', rate, currency);
+    const off = offs[i]!;
+    const { columns, total } = shopLine(String(qty), price, off, rate, currency);
+    const offer = compare(off, '0') > 0 ? offerName(i) : undefined;
     const left = unitsLeft(stock.get(p.itemId));
     const problem =
       left === null || qty <= left ? null : left === 0 ? ('OUT' as const) : ('SHORT' as const);
@@ -316,6 +362,7 @@ export async function priceCart(
         qty,
         taxCodeId: p.item.saleTaxCodeId!,
         taxRate: rate,
+        offerDiscount: off,
         ...columns,
       });
     }
@@ -327,6 +374,9 @@ export async function priceCart(
       price: withTax(price, rate, currency),
       total,
       problem,
+      ...(offer
+        ? { offer, fullTotal: shopLine(String(qty), price, '0', rate, currency).total }
+        : {}),
       // An exact number is only ever told when stock is low.
       ...(problem === 'SHORT' && left! <= LOW_STOCK ? { left: left! } : {}),
     };
@@ -349,7 +399,8 @@ export async function priceCart(
     goods = zero;
     tax = zero;
     stored.forEach((l, i) => {
-      const a = shopLine(String(l.qty), sold[i]!, parts[i]!, l.taxRate, currency);
+      const cut = add(l.offerDiscount, parts[i]!);
+      const a = shopLine(String(l.qty), sold[i]!, cut, l.taxRate, currency);
       Object.assign(l, a.columns);
       goods = roundToCurrency(add(goods, a.total), currency);
       tax = roundToCurrency(add(tax, a.columns.tax), currency);
@@ -372,6 +423,7 @@ export async function priceCart(
       qty: 1,
       taxCodeId: item.taxCodeId,
       taxRate: item.rate,
+      offerDiscount: '0',
       ...columns,
     });
   }

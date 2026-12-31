@@ -40,6 +40,7 @@ export function ProductGrid({
             <span className="st-product-name">{p.name}</span>
           </Link>
           <Price value={p.price} currency={currency} />
+          {p.offer && <span className="st-offer">عرض: {p.offer}</span>}
           {p.stock === 'out' ? (
             <span className="st-out">نفد من المخزون</span>
           ) : (

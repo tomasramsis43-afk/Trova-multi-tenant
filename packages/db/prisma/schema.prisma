@@ -4265,6 +4265,8 @@ model ShopOrderLine {
   /// Set only on a line priced with the tax inside: price and discount as the buyer saw them.
   grossUnitPrice Decimal? @map("gross_unit_price") @db.Decimal(20, 6)
   grossDiscount  Decimal? @map("gross_discount") @db.Decimal(20, 6)
+  /// The part of the discount that a company offer gave, in the price's own terms.
+  offerDiscount  Decimal  @default(0) @map("offer_discount") @db.Decimal(20, 6)
 
   @@unique([orderId, lineNo])
   @@index([tenantId, itemId])

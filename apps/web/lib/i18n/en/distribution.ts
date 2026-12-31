@@ -210,8 +210,8 @@ export const distribution: Dictionary = {
   'حُفظ العرض.': 'Offer saved.',
   'خصم {percent}% من {qty} فأكثر': '{percent}% off from {qty} up',
   'اشترِ {qty} وخذ {free} مجانًا': 'Buy {qty}, get {free} free',
-  'تُطبَّق تلقائيًا على كاشير نقطة البيع وجوال المندوب، وعلى الفاتورة بزر «طبّق العروض».':
-    'Applied automatically at the till and on the rep phone, and on invoices with the “Apply offers” button.',
+  'تُطبَّق تلقائيًا على كاشير نقطة البيع وجوال المندوب والمتجر الإلكتروني، وعلى الفاتورة بزر «طبّق العروض».':
+    'Applied automatically at the till, on the rep phone and in the online shop, and on invoices with the “Apply offers” button.',
   'اسم العرض': 'Offer name',
   'نوع العرض': 'Offer type',
   'خصم بالنسبة': 'Percentage off',
