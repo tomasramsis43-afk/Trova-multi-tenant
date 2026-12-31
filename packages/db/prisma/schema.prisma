@@ -1087,6 +1087,24 @@ model Warehouse {
 
 // One row per product. Quantities are always in the base unit (section 6).
 /// Further barcodes of an item (another pack, a supplier's code). Item.barcode stays the main one.
+/// A model sold in sizes and colours; each of them is an item of its own.
+model ItemStyle {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  nameAr    String   @map("name_ar")
+  nameEn    String   @map("name_en")
+  /// In the order they are offered at the till.
+  sizes     String[] @default([])
+  colors    String[] @default([])
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  items Item[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, nameAr])
+  @@map("item_styles")
+}
+
 model ItemBarcode {
   tenantId String @map("tenant_id") @db.Uuid
   code     String
@@ -1145,6 +1163,11 @@ model Item {
   extraBarcodes        ItemBarcode[]
   priceListItems       PriceListItem[]
   categoryId           String?               @map("category_id") @db.Uuid
+  /// Set on one size and colour of a model (item_styles).
+  styleId              String?               @map("style_id") @db.Uuid
+  size                 String?
+  color                String?
+  style                ItemStyle?            @relation(fields: [tenantId, styleId], references: [tenantId, id], onDelete: Restrict, onUpdate: NoAction, map: "items_style_id_fkey")
 
   clinicSupplies ClinicSupply[]
   distLoadLines  DistLoadLine[]

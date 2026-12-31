@@ -25,7 +25,8 @@ import { journeyOf, pricesWithTax } from '../../../../lib/journey';
 import { canCompany, SCREENS, screenTitle } from '../../../../lib/nav';
 import { shelfPrice } from '../../../../lib/pos/sale';
 import { useSession } from '../../../../lib/session';
-import { suits } from '../../../../lib/sector-screens';
+import { hasSizes, suits } from '../../../../lib/sector-screens';
+import { NewStyleDialog, StyleStockDialog } from '../../../../components/inventory/style-dialogs';
 import { MoreRows, useMore } from '../../../../components/paged';
 import { tr } from '../../../../lib/i18n';
 import { NameList } from '../../../../components/name-list';
@@ -94,6 +95,9 @@ export default function ItemsPage() {
   const [toggling, setToggling] = useState<Item | null>(null);
   const [units, setUnits] = useState<Item | null>(null);
   const [barcodes, setBarcodes] = useState<Item | null>(null);
+  const [newStyle, setNewStyle] = useState(false);
+  const [styleId, setStyleId] = useState<string | null>(null);
+  const sized = hasSizes(access.company.sector);
 
   function open(edit: Item | null) {
     setForm(
@@ -271,6 +275,15 @@ export default function ItemsPage() {
           {manage ? (
             <>
               <ImportLink kind="items" />
+              {sized ? (
+                <button
+                  type="button"
+                  className="t-btn t-btn-ghost"
+                  onClick={() => setNewStyle(true)}
+                >
+                  {tr('موديل بمقاسات وألوان')}
+                </button>
+              ) : null}
               <button type="button" className="t-btn t-btn-primary" onClick={() => open(null)}>
                 {tr('صنف جديد')}
               </button>
@@ -332,6 +345,15 @@ export default function ItemsPage() {
                     <td className="c-wide c-title">
                       {i.nameAr}
                       {i.nameEn !== i.nameAr ? <span className="t-sub">{i.nameEn}</span> : null}
+                      {i.styleId ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost t-btn-sm"
+                          onClick={() => setStyleId(i.styleId!)}
+                        >
+                          {tr('المقاسات والألوان')}
+                        </button>
+                      ) : null}
                     </td>
                     <td data-label={tr('الوحدة')}>{i.baseUnit}</td>
                     <td data-label={tr('سعر البيع')} className="n t-num">
@@ -405,6 +427,24 @@ export default function ItemsPage() {
         )}
         <MoreRows list={older} />
       </section>
+      {newStyle ? (
+        <NewStyleDialog
+          taxes={taxes.data ?? undefined}
+          categories={categories.data ?? undefined}
+          defaultMode={usualMode}
+          onDone={list.reload}
+          onClose={() => setNewStyle(false)}
+        />
+      ) : null}
+      {styleId ? (
+        <StyleStockDialog
+          styleId={styleId}
+          manage={manage}
+          seeStock={canCompany(access, 'inventory.stock.view')}
+          onChanged={list.reload}
+          onClose={() => setStyleId(null)}
+        />
+      ) : null}
       {dialog ? (
         <Dialog
           title={dialog.edit ? tr('تعديل صنف') : tr('صنف جديد')}

@@ -16,6 +16,7 @@ import {
   isTracked,
   lineKey,
   sameDrugs,
+  tiles,
   toCartLines,
   type CartItem,
   type CatalogItem,
@@ -60,6 +61,7 @@ import { Warnings, warningsAmong, type Interaction } from '../pharmacy/interacti
 import { EMPTY_RX, RxFields, rxBody, rxComplete, type Rx } from '../pharmacy/rx-fields';
 import { LotDialog } from './lot-dialog';
 import { OrdersDialog } from './orders-dialog';
+import { StyleDialog } from './style-dialog';
 import { PayDialog, type Paid } from './pay-dialog';
 import { Receipt } from './receipt';
 import { ReturnDialog } from './return-dialog';
@@ -87,6 +89,7 @@ type Open =
   | { kind: 'pay' }
   /** Choosing the batch or serial of a tracked item. */
   | { kind: 'lot'; item: CatalogItem }
+  | { kind: 'style'; styleId: string }
   /** Other medicines with the same ingredient. */
   | { kind: 'alternatives'; item: CatalogItem; outOfStock?: boolean }
   /** `fresh` when just saved, rather than opened again from the list. */
@@ -400,6 +403,11 @@ export function Cashier({
       return setQuery('');
     }
     const item = byCode ?? (list.length === 1 ? list[0]! : null);
+    const styleId = list[0]?.style?.id;
+    if (!item && styleId && list.every((i) => i.style?.id === styleId)) {
+      setQuery('');
+      return setOpen({ kind: 'style', styleId });
+    }
     if (!item) return setMessage(tr('لا يوجد صنف بهذا الاسم أو الباركود.'));
     addItem(item);
     setQuery('');
@@ -680,6 +688,14 @@ export function Cashier({
   const list = filterCatalog(catalog, query).filter(
     (i) => !chosenCategory || i.category?.id === chosenCategory,
   );
+  /** A model's price, or its cheapest one where sizes or colours differ. */
+  const priceOfModel = (items: CatalogItem[]) => {
+    const prices = items.map((i) => shelfPrice(i, config.currency));
+    const least = prices.reduce((a, b) => (compare(b, a) < 0 ? b : a));
+    return prices.every((p) => compare(p, least) === 0)
+      ? money(least)
+      : tr('من {price}', { price: money(least) });
+  };
   const [sold, returned] = [
     shiftSales.filter((s) => s.kind !== 'return'),
     shiftSales.filter((s) => s.kind === 'return'),
@@ -851,20 +867,40 @@ export function Cashier({
           ) : null}
           {list.length ? (
             <div className="pos-items">
-              {list.map((i) => (
-                <button
-                  type="button"
-                  className="pos-item"
-                  key={i.id}
-                  disabled={order !== null}
-                  onClick={() => addItem(i)}
-                >
-                  <b>{i.nameAr}</b>
-                  <small className="t-num">{i.barcode ?? i.sku}</small>
-                  {i.drug?.prescription ? <small>{tr('بوصفة طبية')}</small> : null}
-                  <span className="pos-price t-num">{money(shelfPrice(i, config.currency))}</span>
-                </button>
-              ))}
+              {tiles(list).map((tile) => {
+                if (tile.kind === 'style') {
+                  const first = tile.items[0]!;
+                  const style = first.style!;
+                  return (
+                    <button
+                      type="button"
+                      className="pos-item"
+                      key={style.id}
+                      disabled={order !== null}
+                      onClick={() => setOpen({ kind: 'style', styleId: style.id })}
+                    >
+                      <b>{style.nameAr}</b>
+                      <small>{tr('اختر المقاس واللون')}</small>
+                      <span className="pos-price t-num">{priceOfModel(tile.items)}</span>
+                    </button>
+                  );
+                }
+                const i = tile.item;
+                return (
+                  <button
+                    type="button"
+                    className="pos-item"
+                    key={i.id}
+                    disabled={order !== null}
+                    onClick={() => addItem(i)}
+                  >
+                    <b>{i.nameAr}</b>
+                    <small className="t-num">{i.barcode ?? i.sku}</small>
+                    {i.drug?.prescription ? <small>{tr('بوصفة طبية')}</small> : null}
+                    <span className="pos-price t-num">{money(shelfPrice(i, config.currency))}</span>
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <p className="pos-empty">
@@ -1186,6 +1222,19 @@ export function Cashier({
           }}
           onBatches={open.outOfStock ? () => setOpen({ kind: 'lot', item: open.item }) : undefined}
           onClose={closeDialog}
+        />
+      ) : null}
+
+      {open?.kind === 'style' && catalog.some((i) => i.style?.id === open.styleId) ? (
+        <StyleDialog
+          style={catalog.find((i) => i.style?.id === open.styleId)!.style!}
+          items={catalog.filter((i) => i.style?.id === open.styleId)}
+          currency={config.currency}
+          onClose={closeDialog}
+          onPick={(picked) => {
+            closeDialog();
+            addItem(picked);
+          }}
         />
       ) : null}
 
