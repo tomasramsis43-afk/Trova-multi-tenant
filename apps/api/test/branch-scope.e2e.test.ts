@@ -978,6 +978,32 @@ describe('branch-scoped roles on stock', () => {
     await send(c.userA, 'delete', `${url}/${dropped}`).expect(204);
   });
 
+  it('counts a style only in the own warehouses', async () => {
+    const t = await twoBranches();
+    const style = (
+      await send(t.s, 'post', '/v1/inventory/item-styles', {
+        nameAr: 'قميص',
+        skuPrefix: 'SHIRT',
+        sizes: ['M'],
+        colors: [],
+        baseUnit: 'pcs',
+      }).expect(201)
+    ).body as { id: string; items: { id: string }[] };
+    const opening = (
+      await send(t.s, 'post', '/v1/inventory/adjustments', {
+        kind: 'opening',
+        warehouseId: t.whB,
+        date: '2027-01-05',
+        offsetAccountId: t.acc['3101'],
+        lines: [{ itemId: style.items[0]!.id, qty: '4', unitCost: '5' }],
+      }).expect(201)
+    ).body.id;
+    await send(t.s, 'post', `/v1/inventory/adjustments/${opening}/post`).expect(200);
+    const path = `/v1/inventory/item-styles/${style.id}/stock`;
+    expect((await get(t.s, path).expect(200)).body).toEqual({ [style.items[0]!.id]: '4' });
+    expect((await get(t.userA, path).expect(200)).body).toEqual({});
+  });
+
   it('counts only the own warehouses', async () => {
     const c = await twoBranches();
     const url = '/v1/inventory/counts';
@@ -1931,6 +1957,8 @@ describe('everything that did not opt in', () => {
         'scoped CreditNotesController.remove',
         'scoped CreditNotesController.replace',
         'scoped InventoryController.warehouses',
+        'scoped ItemStylesController.stock',
+        'shared ItemStylesController.one',
         'scoped OperationsController.board',
         ...['quotes', 'orders'].flatMap(() =>
           ['cancel', 'confirm', 'convert', 'create', 'list', 'one', 'replace'].map(
