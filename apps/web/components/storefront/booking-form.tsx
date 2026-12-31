@@ -1,12 +1,23 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { api } from '../../lib/api';
+import { useRef, useState, type FormEvent } from 'react';
+import { api, ApiError } from '../../lib/api';
 import { currencyLabel, formatAmount } from '../../lib/format';
 import { visitorError } from '../../lib/storefront/errors';
 import { PHONE, publicPath, westernDigits } from '../../lib/storefront/safe';
 import type { BookingChoices } from '../../lib/storefront/types';
 import { Field, Honeypot } from './field';
+
+/** The hotel's own words where the shared ones speak of another activity. */
+const errorFor = (e: unknown) => {
+  if (e instanceof ApiError && e.code === 'DATE_RANGE') {
+    return 'اختر أيامًا خلال سنة من اليوم، ولا تزيد على 60 ليلة.';
+  }
+  if (e instanceof ApiError && e.code === 'REQUESTS_FULL') {
+    return 'تعذر استقبال الطلب الآن. اتصل بالفندق.';
+  }
+  return visitorError(e);
+};
 
 const addDays = (day: string, n: number) =>
   new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -20,6 +31,8 @@ export function BookingForm({ slug, initial }: { slug: string; initial: BookingC
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  /** The dates asked for last: an older answer arriving late is dropped. */
+  const asked = useRef('');
   // Prices and availability are those of the dates on screen.
   const current = choices.arrival === arrival && choices.departure === departure;
 
@@ -28,12 +41,14 @@ export function BookingForm({ slug, initial }: { slug: string; initial: BookingC
     setDeparture(to);
     setError('');
     if (!from || to <= from) return;
+    asked.current = `${from}:${to}`;
     try {
-      setChoices(
-        await api<BookingChoices>(`${publicPath(slug)}/booking?arrival=${from}&departure=${to}`),
+      const next = await api<BookingChoices>(
+        `${publicPath(slug)}/booking?arrival=${from}&departure=${to}`,
       );
+      if (asked.current === `${from}:${to}`) setChoices(next);
     } catch (err) {
-      setError(visitorError(err));
+      if (asked.current === `${from}:${to}`) setError(errorFor(err));
     }
   }
 
@@ -54,7 +69,7 @@ export function BookingForm({ slug, initial }: { slug: string; initial: BookingC
     if (!current || arrival < choices.today || departure <= arrival) {
       found.departure = 'اختر يوم وصول ويوم مغادرة بعده.';
     }
-    if (!type) found.type = 'اختر نوع الغرفة.';
+    if (!type?.available) found.type = 'اختر نوع غرفة متاحًا.';
     if (!Number.isInteger(guests) || guests < 1) found.guests = 'اكتب عدد الأشخاص.';
     else if (type && guests > type.maxGuests) {
       found.guests = `هذا النوع يتسع لعدد ${type.maxGuests} على الأكثر.`;
@@ -79,7 +94,7 @@ export function BookingForm({ slug, initial }: { slug: string; initial: BookingC
       });
       setSent(true);
     } catch (err) {
-      setError(visitorError(err));
+      setError(errorFor(err));
     } finally {
       setBusy(false);
     }

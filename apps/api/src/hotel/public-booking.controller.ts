@@ -64,10 +64,8 @@ export class PublicBookingController {
   @Get('booking')
   async form(
     @Param('slug') slug: string,
-    @Req() req: Caller,
     @Query(new ZodPipe(FormQuery)) q: z.infer<typeof FormQuery>,
   ) {
-    this.sites.limitIp(req, 'site-booking-form', 120);
     const site = await this.sites.resolve(slug);
     return this.inHotel(site, (tx) =>
       this.requests.form(tx, site.tenantId, q.arrival, q.departure),

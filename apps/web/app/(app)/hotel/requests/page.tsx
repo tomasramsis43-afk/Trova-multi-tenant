@@ -25,7 +25,11 @@ const STATUS = {
 /** The words the desk sends from its own phone: always Arabic, as the visitor wrote. */
 function message(r: BookingRequest, company: string): string {
   const hello = `مرحبًا ${r.name}، معك ${company}.`; // i18n-ignore: sent to the guest
-  const stay = `من ${formatDate(r.arrival)} إلى ${formatDate(r.departure)}`; // i18n-ignore: sent to the guest
+  const { arrival, departure } = r.booking ?? r;
+  const stay = `من ${formatDate(arrival)} إلى ${formatDate(departure)}`; // i18n-ignore: sent to the guest
+  if (r.booking?.status === 'cancelled' || r.booking?.status === 'no_show') {
+    return `${hello} أُلغي حجزك ${stay}. تواصل معنا إن أردت موعدًا آخر.`; // i18n-ignore: sent to the guest
+  }
   if (r.status === 'confirmed') return `${hello} تأكد حجزك ${stay}.`; // i18n-ignore: sent to the guest
   if (r.status === 'declined') {
     return `${hello} تعذر تأكيد الحجز ${stay}. تواصل معنا لاختيار أيام أخرى.`; // i18n-ignore: sent to the guest
@@ -44,7 +48,7 @@ export default function BookingRequestsPage() {
         can(access, 'hotel.reservations.manage')
           ? api<BookingRequest[]>(`${HOTEL}/booking-requests`)
           : Promise.resolve([] as BookingRequest[]),
-        api<{ webBookings: boolean }>(`${HOTEL}/booking-requests/settings`),
+        api<{ webBookings: boolean; today: string }>(`${HOTEL}/booking-requests/settings`),
         api<Options>(`${HOTEL}/options`),
         manage && can(access, 'sales.customers.view')
           ? api<Customer[]>(`${CUSTOMERS}?limit=200`)
@@ -64,7 +68,6 @@ export default function BookingRequestsPage() {
     data.reload();
   };
   const toggle = useSave(done);
-  const today = new Date().toISOString().slice(0, 10);
 
   return (
     <>
@@ -182,7 +185,7 @@ export default function BookingRequestsPage() {
           )}
           {confirming ? (
             <BookDialog
-              today={today}
+              today={data.data.settings.today}
               options={data.data.options}
               customers={data.data.customers}
               request={confirming}

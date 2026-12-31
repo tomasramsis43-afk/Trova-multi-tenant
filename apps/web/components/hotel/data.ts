@@ -212,6 +212,8 @@ export interface BookingRequest {
   declineReason: string | null;
   reservationId: string | null;
   number: string | null;
+  /** The booking it became: the desk may have changed its days. */
+  booking: { status: Status; arrival: string; departure: string } | null;
 }
 
 export interface Goods {

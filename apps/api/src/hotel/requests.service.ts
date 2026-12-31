@@ -202,10 +202,12 @@ export class BookingRequestsService {
       (
         await tx.htlReservation.findMany({
           where: { id: { in: rows.flatMap((r) => (r.reservationId ? [r.reservationId] : [])) } },
-          select: { id: true, number: true },
+          select: { id: true, number: true, status: true, arrival: true, departure: true },
         })
-      ).map((r) => [r.id, r.number]),
+      ).map((r) => [r.id, r]),
     );
+    const booked = (r: { reservationId: string | null }) =>
+      r.reservationId ? bookings.get(r.reservationId) : undefined;
     return rows.map((r) => ({
       id: r.id,
       status: r.status,
@@ -220,7 +222,14 @@ export class BookingRequestsService {
       createdAt: r.createdAt.toISOString(),
       declineReason: r.declineReason,
       reservationId: r.reservationId,
-      number: r.reservationId ? (bookings.get(r.reservationId) ?? null) : null,
+      number: booked(r)?.number ?? null,
+      booking: booked(r)
+        ? {
+            status: booked(r)!.status,
+            arrival: fmt(booked(r)!.arrival),
+            departure: fmt(booked(r)!.departure),
+          }
+        : null,
     }));
   }
 
@@ -281,6 +290,8 @@ export class BookingRequestsService {
     });
     return {
       webBookings: s?.webBookings ?? false,
+      // The company's day, so the desk does not propose an arrival that has passed.
+      today: await companyDay(tx, tenantId),
       pending: await tx.htlBookingRequest.count({ where: { status: 'pending' } }),
     };
   }
