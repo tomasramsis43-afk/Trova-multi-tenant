@@ -79,7 +79,9 @@ export default function OffersPage() {
         <h1>{tr('العروض')}</h1>
       </div>
       <p className="t-muted">
-        {tr('تُطبَّق تلقائيًا على كاشير نقطة البيع وجوال المندوب، وعلى الفاتورة بزر «طبّق العروض».')}
+        {tr(
+          'تُطبَّق تلقائيًا على كاشير نقطة البيع وجوال المندوب والمتجر الإلكتروني، وعلى الفاتورة بزر «طبّق العروض».',
+        )}
       </p>
       <Messages error={error ?? rows.error ?? items.error} notice={notice} />
       {manage ? (

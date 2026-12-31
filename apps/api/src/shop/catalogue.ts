@@ -4,6 +4,7 @@ import {
   LOW_STOCK,
   PRODUCT_SELECT,
   SELLABLE,
+  shopOffers,
   shopPrices,
   shownName,
   stockOf,
@@ -23,6 +24,7 @@ export async function publicProducts(
   currency: string,
   shop: { warehouseId: string; priceListId: string | null },
   rows: Row[],
+  tenantId: string,
 ) {
   const variants = await tx.shopProduct.findMany({
     where: { ...SELLABLE, parentId: { in: rows.map((r) => r.id) } },
@@ -30,6 +32,11 @@ export async function publicProducts(
   });
   const stock = await stockOf(tx, shop.warehouseId, [...rows, ...variants]);
   const prices = await shopPrices(tx, shop.priceListId);
+  const offers = await shopOffers(
+    tx,
+    tenantId,
+    [...rows, ...variants].map((p) => p.itemId),
+  );
   const rank = { out: 0, low: 1, in: 2 } as const;
   const stateOf = (p: Row) => stockState(unitsLeft(stock.get(p.itemId)));
   return rows.map((p) => {
@@ -47,6 +54,7 @@ export async function publicProducts(
       stock: family.map(stateOf).sort((a, b) => rank[b] - rank[a])[0]!,
       categoryId: p.categoryId,
       hasVariants: family.length > 1,
+      offer: family.flatMap((f) => offers.get(f.itemId) ?? [])[0]?.name ?? null,
     };
   });
 }
@@ -80,6 +88,6 @@ export async function shopFront(
   return {
     currency,
     categories,
-    featured: await publicProducts(tx, currency, shop, featured),
+    featured: await publicProducts(tx, currency, shop, featured, tenantId),
   };
 }

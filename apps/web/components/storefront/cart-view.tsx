@@ -465,6 +465,7 @@ function Line({
         {priced?.price && !gone && (
           <p className="st-muted">{moneyText(priced.price, currency)} للقطعة</p>
         )}
+        {priced?.offer && !gone && <p className="st-offer">عرض: {priced.offer}</p>}
         {problem === 'GONE' && <p className="st-out">لم يعد هذا المنتج معروضًا.</p>}
         {problem === 'OUT' && <p className="st-out">نفد من المخزون.</p>}
         {problem === 'SHORT' && left === null && (
@@ -502,6 +503,9 @@ function Line({
         </div>
       </div>
       <p className="st-line-total">
+        {priced?.fullTotal && !gone && (
+          <del className="st-muted">{moneyText(priced.fullTotal, currency)}</del>
+        )}
         {priced?.total && !gone ? moneyText(priced.total, currency) : ''}
       </p>
     </li>

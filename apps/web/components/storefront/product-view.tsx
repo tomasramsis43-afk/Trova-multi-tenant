@@ -52,6 +52,7 @@ export function ProductView({
           <Price value={product.price} currency={currency} />
           <span className="st-muted">شامل الضريبة</span>
         </p>
+        {product.offer && <p className="st-offer">عرض: {product.offer}</p>}
         {product.variants.length ? (
           <nav className="st-buy-row" aria-label="الخيارات">
             {product.variants.map((v) => (

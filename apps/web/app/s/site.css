@@ -394,6 +394,14 @@ html.t-app:has(.st-root) {
   color: var(--st-warn);
   font-weight: 700;
 }
+.st-offer {
+  color: var(--st-ok);
+  font-weight: 600;
+}
+.st-line-total del {
+  display: block;
+  font-weight: 400;
+}
 .st-ok {
   color: var(--st-ok);
   font-weight: 700;

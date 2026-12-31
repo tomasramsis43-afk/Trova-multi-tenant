@@ -678,6 +678,55 @@ describe('shop', () => {
     expect(cart.body.lines[0].name).toBe('صنف A - أحمر');
   });
 
+  it('takes a company offer off the shop line, apart from the coupon, to the invoice', async () => {
+    const c = await shop();
+    await send(c.s, 'post', '/v1/sales/offers', {
+      itemId: c.itemA,
+      name: 'تخفيض',
+      kind: 'percent',
+      percent: '10',
+      minQty: '2',
+      startsOn: `${YEAR}-01-01`,
+    }).expect(201);
+    await send(c.s, 'post', '/v1/shop/coupons', {
+      code: 'ten1',
+      kind: 'amount',
+      value: '10',
+    }).expect(201);
+    const front = (await anon().get(`${c.base}/products/${c.a}`).expect(200)).body;
+    expect(front.offer).toBe('تخفيض');
+    // One unit is under the offer's minimum; three get 3.00 off before tax.
+    const one = await anon()
+      .post(`${c.base}/cart`)
+      .send({ lines: [{ productId: c.a, qty: 1 }] })
+      .expect(200);
+    expect(one.body.lines[0]).not.toHaveProperty('offer');
+    const cart = await anon()
+      .post(`${c.base}/cart`)
+      .send({ lines: [{ productId: c.a, qty: 3 }], deliveryMethodId: c.pickup, coupon: 'ten1' })
+      .expect(200);
+    expect(cart.body.lines[0]).toMatchObject({
+      offer: 'تخفيض',
+      total: '31.05',
+      fullTotal: '34.50',
+    });
+    // 30 less the offer's 3 and the coupon's 10, plus tax.
+    expect(cart.body).toMatchObject({ total: '19.55', fullGoods: '31.05', couponOff: '11.50' });
+    const body = orderBody(c, {
+      deliveryMethodId: c.pickup,
+      coupon: 'ten1',
+      expectedTotal: '19.55',
+    });
+    const bought = await anon().post(`${c.base}/orders`).send(body).expect(201);
+    const tracked = await anon().get(`${c.base}/orders/${body.key}`).expect(200);
+    expect(tracked.body).toMatchObject({ total: '19.55', couponOff: '11.50' });
+    const id = await orderId(c, bought.body.number);
+    await send(c.s, 'post', `/v1/shop/orders/${id}/accept`, {}).expect(200);
+    const made = await send(c.s, 'post', `/v1/shop/orders/${id}/invoice`).expect(201);
+    const doc = await get(c.s, `/v1/sales/invoices/${made.body.invoiceId}`).expect(200);
+    expect(Number(doc.body.total)).toBe(19.55);
+  });
+
   it('spreads a coupon before tax, spends its uses once and uses the shop price list', async () => {
     const c = await shop();
     const coupon = { code: 'eid10', kind: 'amount', value: '10', maxUses: 1 };
