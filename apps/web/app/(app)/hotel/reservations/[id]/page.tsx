@@ -9,6 +9,7 @@ import {
   STATUS_TEXT,
   type Options,
   type Payment,
+  type Rent,
   type Stay,
 } from '../../../../../components/hotel/data';
 import { MoneyDialog, useSave } from '../../../../../components/hotel/dialogs';
@@ -31,6 +32,7 @@ import { useSession } from '../../../../../lib/session';
 type Open =
   | { kind: 'check-in' | 'charge' | 'edit' | 'pay' | 'checkout' | 'collect' }
   | { kind: 'refund'; payment: Payment }
+  | { kind: 'collect-rent'; rent: Rent }
   | { kind: 'close'; status: 'cancel' | 'no-show' }
   | null;
 
@@ -122,12 +124,14 @@ export default function StayPage() {
               </span>{' '}
               {tr('الغرفة {room}', { room: s.room })} · {formatDate(s.arrival)} ←{' '}
               {formatDate(s.departure)} ·{' '}
-              {new Set(s.nightRates?.map((n) => n.rate)).size > 1
-                ? tr('تختلف الأسعار بين الليالي')
-                : `${formatAmount(s.nightRates?.[0]?.rate ?? s.nightlyRate)} ${tr('لليلة')}`}
+              {s.monthlyRate
+                ? `${formatAmount(s.monthlyRate)} ${tr('شهريًا')}`
+                : new Set(s.nightRates?.map((n) => n.rate)).size > 1
+                  ? tr('تختلف الأسعار بين الليالي')
+                  : `${formatAmount(s.nightRates?.[0]?.rate ?? s.nightlyRate)} ${tr('لليلة')}`}
               {s.phone ? ` · ${s.phone}` : ''}
             </p>
-            {new Set(s.nightRates?.map((n) => n.rate)).size > 1 ? (
+            {!s.monthlyRate && new Set(s.nightRates?.map((n) => n.rate)).size > 1 ? (
               <ul className="t-muted">
                 {s.nightRates!.map((n) => (
                   <li key={n.day}>
@@ -188,6 +192,53 @@ export default function StayPage() {
               </div>
             ) : null}
           </section>
+
+          {s.monthlyRate && (s.rent?.length || s.nextRent) ? (
+            <section className="t-panel">
+              <div className="t-panel-h">
+                <h2>{tr('فواتير الإيجار')}</h2>
+                {collect && s.nextRent ? (
+                  <button
+                    type="button"
+                    className="t-btn t-btn-primary t-btn-sm t-push"
+                    disabled={action.busy}
+                    onClick={() =>
+                      void action.save(() =>
+                        api(`${HOTEL}/reservations/${s.id}/rent`, {
+                          method: 'POST',
+                          body: { from: s.nextRent!.from },
+                        }),
+                      )
+                    }
+                  >
+                    {tr('إصدار فاتورة الشهر {amount}', {
+                      amount: formatAmount(s.nextRent.total),
+                    })}
+                  </button>
+                ) : null}
+              </div>
+              <div className="t-panel-b">
+                <ul>
+                  {(s.rent ?? []).map((i) => (
+                    <li key={i.invoiceId}>
+                      <Link href={`/sales/invoices/${i.invoiceId}`}>{i.number}</Link> ·{' '}
+                      {formatDate(i.from)} ← {formatDate(i.to)} · {formatAmount(i.total)} ·{' '}
+                      {tr('المتبقي {amount}', { amount: formatAmount(i.owed) })}{' '}
+                      {collect && Number(i.owed) > 0 ? (
+                        <button
+                          type="button"
+                          className="t-btn t-btn-ghost t-btn-sm"
+                          onClick={() => setOpen({ kind: 'collect-rent', rent: i })}
+                        >
+                          {tr('تحصيل')}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          ) : null}
 
           {s.guests.length ? (
             <section className="t-panel">
@@ -254,13 +305,11 @@ export default function StayPage() {
                     {tr('الإجمالي')} {formatAmount(s.bill.total)}
                   </strong>
                 </p>
-              ) : s.invoiceId || s.status === 'checked_out' ? (
+              ) : s.invoiceId ? (
                 <p>
                   {tr('الفاتورة')}{' '}
-                  {s.invoiceId ? (
-                    <Link href={`/sales/invoices/${s.invoiceId}`}>{s.invoiceNumber}</Link>
-                  ) : null}{' '}
-                  · {formatAmount(s.invoiceTotal ?? '0')} ·{' '}
+                  <Link href={`/sales/invoices/${s.invoiceId}`}>{s.invoiceNumber}</Link> ·{' '}
+                  {formatAmount(s.invoiceTotal ?? '0')} ·{' '}
                   {tr('المتبقي {amount}', { amount: formatAmount(s.owed ?? '0') })}
                 </p>
               ) : null}
@@ -342,6 +391,18 @@ export default function StayPage() {
               options={data.data.options}
               initial={s.owed ?? ''}
               path={`reservations/${s.id}/collect`}
+              onClose={close}
+              onSaved={saved}
+            />
+          ) : null}
+          {open?.kind === 'collect-rent' ? (
+            <MoneyDialog
+              title={tr('تحصيل')}
+              branchId={s.branchId}
+              options={data.data.options}
+              initial={open.rent.owed}
+              path={`reservations/${s.id}/collect`}
+              extra={{ invoiceId: open.rent.invoiceId }}
               onClose={close}
               onSaved={saved}
             />

@@ -103,6 +103,9 @@ export default function HotelRoomsPage() {
                         onClick={() => setOpen(t)}
                       >
                         {tr('تعديل')}
+                        {t.monthlyPrice
+                          ? ` · ${tr('شهريًا {amount}', { amount: formatAmount(t.monthlyPrice) })}`
+                          : ''}
                       </button>
                     ) : null}
                   </li>
@@ -189,9 +192,11 @@ function TypeDialog({
   const [name, setName] = useState(type?.name ?? '');
   const [price, setPrice] = useState(type?.nightlyPrice ?? '');
   const [weekend, setWeekend] = useState(type?.weekendPrice ?? '');
+  const [monthly, setMonthly] = useState(type?.monthlyPrice ?? '');
   const { busy, error, save } = useSave(onSaved);
   const p = latin(price);
   const w = latin(weekend);
+  const m = latin(monthly);
   return (
     <Dialog
       title={type ? tr('تعديل نوع الغرف') : tr('نوع غرف جديد')}
@@ -204,13 +209,19 @@ function TypeDialog({
             !name.trim() ||
             !isMoney(p) ||
             !(Number(p) > 0) ||
-            (w !== '' && (!isMoney(w) || !(Number(w) > 0)))
+            (w !== '' && (!isMoney(w) || !(Number(w) > 0))) ||
+            (m !== '' && (!isMoney(m) || !(Number(m) > 0)))
           }
           onSave={() =>
             void save(() =>
               api(type ? `${HOTEL}/room-types/${type.id}` : `${HOTEL}/room-types`, {
                 method: type ? 'PATCH' : 'POST',
-                body: { name: name.trim(), nightlyPrice: p, weekendPrice: w || null },
+                body: {
+                  name: name.trim(),
+                  nightlyPrice: p,
+                  weekendPrice: w || null,
+                  monthlyPrice: m || null,
+                },
               }),
             )
           }
@@ -234,6 +245,12 @@ function TypeDialog({
         inputMode="decimal"
         value={weekend}
         onChange={(e) => setWeekend(e.target.value)}
+      />
+      <Field
+        label={tr('الإيجار الشهري شامل الضريبة (اختياري)')}
+        inputMode="decimal"
+        value={monthly}
+        onChange={(e) => setMonthly(e.target.value)}
       />
     </Dialog>
   );

@@ -118,12 +118,14 @@ export interface Bill {
 export function billOf(input: {
   /** The price of each night; its length is the number of nights. */
   rates: string[];
+  /** A rented stay: the rent still to invoice, in place of the nights' prices. */
+  rent?: string;
   charges: { qty: string; unitPrice: string }[];
   feePercent: string;
   currency: string;
 }): Bill {
   const { currency } = input;
-  const room = add('0', ...roomTotal(input.rates, currency));
+  const room = input.rent ?? add('0', ...roomTotal(input.rates, currency));
   const services = input.charges.reduce(
     (sum, c) => add(sum, roundToCurrency(mul(c.unitPrice, c.qty), currency)),
     '0',

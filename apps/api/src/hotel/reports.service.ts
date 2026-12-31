@@ -71,6 +71,20 @@ export class HotelReportsService {
       where: dated,
       select: { invoiceId: true, total: true },
     });
+    const rent = await tx.htlRentInvoice.findMany({
+      where: {
+        invoiceId: { in: [...invoiced.map((i) => i.id), ...credited.map((n) => n.invoiceId)] },
+      },
+      select: { invoiceId: true, reservationId: true },
+    });
+    const rented = new Set(
+      (
+        await tx.htlReservation.findMany({
+          where: { id: { in: rent.map((m) => m.reservationId) }, ...branchWhere(scope) },
+          select: { id: true },
+        })
+      ).map((x) => x.id),
+    );
     const ours = new Set(
       (
         await tx.htlReservation.findMany({
@@ -84,6 +98,7 @@ export class HotelReportsService {
         })
       ).map((r) => r.invoiceId!),
     );
+    for (const m of rent) if (rented.has(m.reservationId)) ours.add(m.invoiceId);
     const invoices = invoiced.filter((i) => ours.has(i.id));
     const returned = add(
       '0',

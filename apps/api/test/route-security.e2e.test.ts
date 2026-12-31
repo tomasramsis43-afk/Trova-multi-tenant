@@ -47,6 +47,8 @@ const PUBLIC = [
   'GET /v1/public/sites/:slug',
   // Only while the clinic takes requests; rate limited, with a honeypot.
   'GET /v1/public/sites/:slug/appointments',
+  'GET /v1/public/sites/:slug/booking',
+  'POST /v1/public/sites/:slug/booking-requests',
   'POST /v1/public/sites/:slug/appointment-requests',
   'GET /v1/public/sites/:slug/checkout',
   'GET /v1/public/sites/:slug/images/:id',

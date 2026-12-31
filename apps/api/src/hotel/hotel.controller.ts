@@ -27,6 +27,7 @@ import {
 import { ZodPipe } from '../common/zod.pipe.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { ctxOf, inTenant, text, uuid } from '../restaurant/common.js';
+import { BookingRequestsService } from './requests.service.js';
 import { GroupsService } from './groups.service.js';
 import { StayMoneyService } from './money.service.js';
 import { HotelReportsService } from './reports.service.js';
@@ -45,6 +46,7 @@ const Type = {
   name: text(80),
   nightlyPrice: positive,
   weekendPrice: positive.nullable().optional(),
+  monthlyPrice: positive.nullable().optional(),
   maxGuests: z.number().int().min(1).max(20).optional(),
 };
 const TypeBody = z.strictObject(Type);
@@ -75,6 +77,8 @@ const Reservation = {
   arrival: DateOnly,
   departure: DateOnly,
   nightlyRate: positive.optional(),
+  /** Rented by the month at this price, instead of night by night. */
+  monthlyRate: positive.optional(),
   adults: count.min(1).optional(),
   children: count.optional(),
   notes: text(500).nullable().optional(),
@@ -142,6 +146,11 @@ const GroupCheckoutBody = z.strictObject({
 });
 const CloseBody = z.strictObject({ fee: money.optional(), accountId: uuid.optional() }).optional();
 const PaymentBody = z.strictObject({ requestId: uuid, accountId: uuid, amount: positive });
+// A month of rent by name, so two clicks cannot bill two months.
+const RentBody = z.strictObject({ from: DateOnly });
+const DeclineBody = z.strictObject({ reason: z.string().trim().min(1).max(300) });
+const WebBody = z.strictObject({ webBookings: z.boolean() });
+const CollectBody = z.strictObject({ ...PaymentBody.shape, invoiceId: uuid.optional() });
 const CheckoutBody = z.strictObject({
   departure: DateOnly,
   total: money,
@@ -172,6 +181,7 @@ export class HotelController {
     private readonly money: StayMoneyService,
     private readonly reports: HotelReportsService,
     private readonly groups: GroupsService,
+    private readonly requests: BookingRequestsService,
   ) {}
 
   @Get('options')
@@ -234,6 +244,62 @@ export class HotelController {
     @Body(new ZodPipe(SettingsBody)) body: z.infer<typeof SettingsBody>,
   ) {
     await inTenant(this.prisma, req, (tx) => this.rooms.saveSettings(tx, ctxOf(req), body));
+    return { ok: true };
+  }
+
+  @Get('booking-requests')
+  @RequirePermission('hotel.reservations.manage')
+  @BranchShared()
+  bookingRequests(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.requests.list(tx));
+  }
+
+  @Get('booking-requests/settings')
+  @RequireAnyPermission('hotel.reservations.view', 'hotel.rooms.manage')
+  @BranchShared()
+  bookingSettings(@Req() req: AuthzRequest) {
+    return inTenant(this.prisma, req, (tx) => this.requests.settings(tx, ctxOf(req).tenantId));
+  }
+
+  @Put('booking-requests/settings')
+  @RequirePermission('hotel.rooms.manage')
+  saveBookingSettings(
+    @Req() req: AuthzRequest,
+    @Body(new ZodPipe(WebBody)) body: z.infer<typeof WebBody>,
+  ) {
+    return inTenant(this.prisma, req, (tx) =>
+      this.requests.saveSettings(tx, ctxOf(req), body.webBookings),
+    );
+  }
+
+  /** The request becomes a booking of the room the desk chose, at the price the desk agreed. */
+  @Post('booking-requests/:id/confirm')
+  @HttpCode(201)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  confirmRequest(
+    @Req() req: AuthzRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(ReservationBody)) body: z.infer<typeof ReservationBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) =>
+      this.requests.confirm(tx, ctxOf(req), scope, id, body),
+    );
+  }
+
+  @Post('booking-requests/:id/decline')
+  @HttpCode(200)
+  @RequirePermission('hotel.reservations.manage')
+  @BranchScoped()
+  async declineRequest(
+    @Req() req: AuthzRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodPipe(DeclineBody)) body: z.infer<typeof DeclineBody>,
+  ) {
+    await inTenant(this.prisma, req, (tx) =>
+      this.requests.decline(tx, ctxOf(req), id, body.reason),
+    );
     return { ok: true };
   }
 
@@ -598,6 +664,19 @@ export class HotelController {
     return inTenant(this.prisma, req, (tx) => this.money.checkout(tx, ctxOf(req), scope, id, body));
   }
 
+  @Post('reservations/:id/rent')
+  @HttpCode(201)
+  @RequirePermission('hotel.collect')
+  @BranchScoped()
+  billRent(
+    @Req() req: AuthzRequest,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body(new ZodPipe(RentBody)) body: z.infer<typeof RentBody>,
+  ) {
+    const scope = branchScope(req);
+    return inTenant(this.prisma, req, (tx) => this.money.billRent(tx, ctxOf(req), scope, id, body));
+  }
+
   @Post('reservations/:id/collect')
   @HttpCode(201)
   @RequirePermission('hotel.collect')
@@ -605,7 +684,7 @@ export class HotelController {
   collect(
     @Req() req: AuthzRequest,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodPipe(PaymentBody)) body: z.infer<typeof PaymentBody>,
+    @Body(new ZodPipe(CollectBody)) body: z.infer<typeof CollectBody>,
   ) {
     const scope = branchScope(req);
     return inTenant(this.prisma, req, (tx) => this.money.collect(tx, ctxOf(req), scope, id, body));

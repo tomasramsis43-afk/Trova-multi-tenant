@@ -1,7 +1,7 @@
 import { Prisma } from '@trova/db';
 import { add, sub } from '@trova/money';
 import { billOf } from '../hotel/common.js';
-import { priceList, ratesOfStay, type NightRates } from '../hotel/pricing.js';
+import { priceList, ratesOfStay, rentFor, type NightRates } from '../hotel/pricing.js';
 import { BILLS, percent } from './sql.js';
 import { MANY, type ReportDef, type ReportInput, type Row } from './types.js';
 
@@ -260,8 +260,11 @@ interface InHouse {
   rate: string;
   nightRates: NightRates | null;
   typeId: string;
+  monthly: string | null;
+  billed: string | null;
   charges: { qty: string; unitPrice: string }[];
   held: string;
+  rentOpen: string;
 }
 
 const inHouse: ReportDef = {
@@ -279,7 +282,8 @@ const inHouse: ReportDef = {
              to_char(s.departure, 'YYYY-MM-DD') AS departure,
              greatest(s.departure, ${q.today}::date) - s.arrival AS nights,
              s.nightly_rate::text AS rate, s.night_rates AS "nightRates", m.type_id AS "typeId",
-             x.charges, h.held::text AS held
+             s.monthly_rate::text AS monthly, to_char(s.billed_until, 'YYYY-MM-DD') AS billed,
+             x.charges, h.held::text AS held, o.open::text AS "rentOpen"
         FROM htl_reservations s
         JOIN htl_rooms m ON m.tenant_id = s.tenant_id AND m.id = s.room_id
         JOIN customers c ON c.tenant_id = s.tenant_id AND c.id = s.customer_id
@@ -305,32 +309,56 @@ const inHouse: ReportDef = {
              AND NOT EXISTS (SELECT 1 FROM sales_receipt_reversals v
                               WHERE v.tenant_id = r.tenant_id AND v.receipt_id = r.id)
         ) h
+        CROSS JOIN LATERAL (
+          SELECT coalesce(sum(b.open), 0) AS open
+            FROM htl_rent_invoices t
+            JOIN sales_invoices i ON i.tenant_id = t.tenant_id AND i.status = 'posted'
+             AND (i.id = t.invoice_id OR i.corrects_invoice_id = t.invoice_id)
+            JOIN ${BILLS} b ON b.id = i.id
+           WHERE t.tenant_id = s.tenant_id AND t.reservation_id = s.id
+        ) o
        WHERE s.status = 'checked_in' AND ${q.inBranch(Prisma.sql`s.branch_id`)}
        ORDER BY length(m.number), m.number
        LIMIT 5001`;
     const settings = await q.tx.htlSettings.findFirst();
     const list = await priceList(q.tx);
-    const rows: Row[] = stays.map(({ rate, nightRates, typeId, charges, held, ...stay }) => {
-      const bill = billOf({
-        rates: ratesOfStay(
-          nightRates,
-          rate,
-          new Date(`${stay.arrival}T00:00:00Z`),
-          stay.nights,
-          list,
-          typeId,
-        ),
-        charges,
-        feePercent: settings?.feePercent.toFixed() ?? '0',
-        currency: q.currency,
-      });
-      return {
-        ...stay,
-        bill: bill.total,
-        held: add('0', held),
-        balance: sub(bill.total, held),
-      };
-    });
+    const rows: Row[] = stays.map(
+      ({ rate, nightRates, typeId, monthly, billed, charges, held, rentOpen, ...stay }) => {
+        const arrival = new Date(`${stay.arrival}T00:00:00Z`);
+        const bill = billOf({
+          // Rent already invoiced is not billed again.
+          ...(monthly
+            ? {
+                rent: rentFor(
+                  monthly,
+                  arrival,
+                  billed ? new Date(`${billed}T00:00:00Z`) : arrival,
+                  new Date(arrival.getTime() + stay.nights * 86_400_000),
+                  q.currency,
+                ),
+              }
+            : {}),
+          rates: ratesOfStay(
+            nightRates,
+            rate,
+            new Date(`${stay.arrival}T00:00:00Z`),
+            stay.nights,
+            list,
+            typeId,
+          ),
+          charges,
+          feePercent: settings?.feePercent.toFixed() ?? '0',
+          currency: q.currency,
+        });
+        return {
+          ...stay,
+          bill: bill.total,
+          held: add('0', held),
+          // Months invoiced and not paid are owed beside what is not invoiced yet.
+          balance: add(sub(bill.total, held), rentOpen),
+        };
+      },
+    );
     return { rows };
   },
 };
@@ -378,6 +406,12 @@ const STAY_INVOICES = Prisma.sql`(
   SELECT i.id, i.tenant_id, i.date, i.branch_id, i.status, s.id
     FROM htl_reservations s
     JOIN sales_invoices i ON i.tenant_id = s.tenant_id AND i.corrects_invoice_id = s.invoice_id
+  UNION ALL
+  -- Months of rent, and the debit notes on them.
+  SELECT i.id, i.tenant_id, i.date, i.branch_id, i.status, m.reservation_id
+    FROM htl_rent_invoices m
+    JOIN sales_invoices i ON i.tenant_id = m.tenant_id
+     AND (i.id = m.invoice_id OR i.corrects_invoice_id = m.invoice_id)
   ) x ORDER BY x.id, x.reservation_id
 )`;
 

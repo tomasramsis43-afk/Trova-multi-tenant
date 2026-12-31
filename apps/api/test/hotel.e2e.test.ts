@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { RateLimiter } from '../src/common/rate-limiter.js';
 import { billOf } from '../src/hotel/common.js';
+import { addMonths, rentFor } from '../src/hotel/pricing.js';
 import {
+  app,
   company,
   get,
   member,
@@ -617,5 +621,255 @@ describe('a group deposit', () => {
     expect((await folio(c, a!)).deposits).toBe('0');
     await send(c.s, 'post', `/v1/hotel/reservations/${b}/cancel`, {}).expect(200);
     expect((await folio(c, last!)).deposits).toBe('300');
+  });
+});
+
+describe('monthly rent', () => {
+  const monthly = async (x: X, months: string) => {
+    const r1 = await x.room('101');
+    return (
+      await send(x.c.s, 'post', '/v1/hotel/reservations', {
+        roomId: r1,
+        customerId: x.guest,
+        arrival: day(0),
+        departure: months,
+        monthlyRate: '3000',
+        taxCodeId: x.tax,
+      }).expect(201)
+    ).body.id as string;
+  };
+  const after = (n: number, extra = 0) => {
+    const d = addMonths(new Date(`${day(0)}T00:00:00Z`), n);
+    return new Date(d.getTime() + extra * 86_400_000).toISOString().slice(0, 10);
+  };
+
+  it('charges whole months their price and part of a month by its days', () => {
+    const date = (s: string) => new Date(`${s}T00:00:00Z`);
+    const jan31 = date('2027-01-31');
+    expect(addMonths(jan31, 1).toISOString().slice(0, 10)).toBe('2027-02-28');
+    expect(addMonths(jan31, 2).toISOString().slice(0, 10)).toBe('2027-03-31');
+    expect(rentFor('3000', jan31, jan31, date('2027-03-31'), 'SAR')).toBe('6000.00');
+    // Ten days of the third month, which has 30 days.
+    expect(rentFor('3000', jan31, jan31, date('2027-04-10'), 'SAR')).toBe('7000.00');
+  });
+
+  it('invoices each month while the tenant stays and the rest at check-out', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const id = await monthly(x, after(2));
+    expect(Number((await folio(c, id)).bill.total)).toBe(6000);
+    // Rent is invoiced only once the tenant is in.
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(409);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(201);
+    // A second click bills nothing, and next month has not started.
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(409);
+    const billed = await folio(c, id);
+    expect(billed).toMatchObject({ billedUntil: after(1), nextRent: null });
+    expect(billed.rent).toMatchObject([{ total: '3000', owed: '3000' }]);
+    expect(Number(billed.bill.total)).toBe(3000);
+    // What is invoiced cannot be taken back by shortening the stay or changing the price.
+    await send(c.s, 'patch', `/v1/hotel/reservations/${id}`, { departure: day(3) }).expect(409);
+    await send(c.s, 'patch', `/v1/hotel/reservations/${id}`, { monthlyRate: '1' }).expect(409);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/collect`, {
+      requestId: randomUUID(),
+      accountId: x.cash,
+      amount: '3000',
+      invoiceId: billed.rent[0].invoiceId,
+    }).expect(201);
+    const statement = (await get(c.s, `/v1/hotel/reservations/${id}/statement`).expect(200)).body;
+    expect(statement).toMatchObject({ total: '6000', paid: '3000', balance: '3000' });
+
+    const out = await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: after(2),
+      total: '3000.00',
+      amount: '3000',
+      accountId: x.cash,
+    }).expect(200);
+    expect(out.body.invoiceId).toBeTruthy();
+    expect(await folio(c, id)).toMatchObject({ status: 'checked_out', owed: '0' });
+    const revenue = (
+      await get(c.s, `/v1/reports/hotel-revenue?from=${day(0)}&to=${day(0)}`).expect(200)
+    ).body;
+    const total = revenue.rows.reduce((s: number, r: { total: string }) => s + Number(r.total), 0);
+    expect(total).toBe(6000);
+  });
+
+  it('sets an advance against the rent and records the day the tenant leaves', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const id = await monthly(x, after(2));
+    const pay = (amount: string) =>
+      send(c.s, 'post', `/v1/hotel/reservations/${id}/payments`, {
+        requestId: randomUUID(),
+        accountId: x.cash,
+        amount,
+      }).expect(201);
+    await pay('1000');
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(201);
+    expect(await folio(c, id)).toMatchObject({ deposits: '0', rent: [{ owed: '2000' }] });
+    // Money taken later pays the open month at once.
+    await pay('500');
+    expect(await folio(c, id)).toMatchObject({ deposits: '0', rent: [{ owed: '1500' }] });
+    const house = (await get(c.s, '/v1/reports/hotel-in-house').expect(200)).body.rows;
+    expect(Number(house[0].balance)).toBe(4500);
+
+    // Leaving inside the invoiced month: the month stays billed, the room is free from today.
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: after(1),
+      total: '0.00',
+      amount: '0',
+    }).expect(200);
+    expect((await folio(c, id)).departure).toBe(day(1));
+  });
+
+  it('lets a tenant leave with nothing left to invoice', async () => {
+    const x = await setup();
+    const { c } = x;
+    await send(c.s, 'put', '/v1/hotel/settings', { feePercent: '0', weekendDays: [] }).expect(200);
+    const id = await monthly(x, after(1));
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-in`, papers).expect(200);
+    await send(c.s, 'post', `/v1/hotel/reservations/${id}/rent`, { from: day(0) }).expect(201);
+    const out = await send(c.s, 'post', `/v1/hotel/reservations/${id}/check-out`, {
+      departure: after(1),
+      total: '0.00',
+      amount: '0',
+    }).expect(200);
+    expect(out.body.invoiceId).toBeNull();
+  });
+});
+
+describe('booking from the website', () => {
+  const anon = () => request(app.getHttpServer());
+  let seq = 0;
+
+  async function site() {
+    const x = await setup();
+    seq += 1;
+    const room = await x.room('101');
+    const slug = `hotel-${seq}-co`;
+    await send(x.c.s, 'put', '/v1/site', {
+      slug,
+      isPublished: true,
+      name: 'فندق',
+      tagline: null,
+      about: null,
+      accent: '#0f766e',
+      logoId: null,
+      coverId: null,
+      services: [],
+      phone: null,
+      whatsapp: null,
+      email: null,
+      address: null,
+      mapUrl: null,
+      hours: null,
+      social: {},
+      showLegal: false,
+      contactForm: true,
+    }).expect(200);
+    const base = `/v1/public/sites/${slug}`;
+    const on = (webBookings: boolean) =>
+      send(x.c.s, 'put', '/v1/hotel/booking-requests/settings', { webBookings }).expect(200);
+    const ask = (body: object = {}) => {
+      app.get(RateLimiter).clear();
+      return anon()
+        .post(`${base}/booking-requests`)
+        .send({
+          name: 'زائر',
+          phone: '0501234567',
+          typeId: x.type,
+          arrival: day(3),
+          departure: day(5),
+          guests: 2,
+          ...body,
+        });
+    };
+    const list = async () =>
+      (await get(x.c.s, '/v1/hotel/booking-requests').expect(200)).body as {
+        id: string;
+        status: string;
+        name: string;
+        number: string | null;
+      }[];
+    return { ...x, room, slug, base, on, ask, list };
+  }
+
+  it('is closed until the company switches it on', async () => {
+    const x = await site();
+    expect((await anon().get(x.base).expect(200)).body.booking).toBe(false);
+    await anon().get(`${x.base}/booking`).expect(404);
+    await x.ask().expect(404);
+    await x.on(true);
+    expect((await anon().get(x.base).expect(200)).body.booking).toBe(true);
+    const form = (
+      await anon()
+        .get(`${x.base}/booking?arrival=${day(3)}&departure=${day(5)}`)
+        .expect(200)
+    ).body;
+    expect(form.types).toMatchObject([{ id: x.type, available: true }]);
+    expect(Object.keys(form.types[0]).sort()).toEqual([
+      'available',
+      'id',
+      'maxGuests',
+      'name',
+      'total',
+    ]);
+    await anon()
+      .get(`${x.base}/booking?arrival=${day(-1)}&departure=${day(2)}`)
+      .expect(400);
+  });
+
+  it('turns a request into a booking once, and keeps a bot out', async () => {
+    const x = await site();
+    await x.on(true);
+    await x.ask({ website: 'http://spam' }).expect(201);
+    expect(await x.list()).toEqual([]);
+    await x.ask({ guests: 20 }).expect(400);
+    await x.ask({ departure: day(3) }).expect(400);
+    await x.ask().expect(201);
+    const [r] = await x.list();
+    expect(r).toMatchObject({ status: 'pending', name: 'زائر', number: null });
+    const body = {
+      roomId: x.room,
+      customerId: x.guest,
+      arrival: day(3),
+      departure: day(5),
+      taxCodeId: x.tax,
+    };
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/confirm`, body).expect(201);
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/confirm`, body).expect(409);
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/decline`, {
+      reason: 'لا',
+    }).expect(409);
+    const [done] = await x.list();
+    expect(done).toMatchObject({ status: 'confirmed' });
+    expect(done!.number).toBeTruthy();
+    // The one room of the type is now taken on those nights.
+    const form = (
+      await anon()
+        .get(`${x.base}/booking?arrival=${day(3)}&departure=${day(5)}`)
+        .expect(200)
+    ).body;
+    expect(form.types[0].available).toBe(false);
+  });
+
+  it('declines with a reason, and keeps each company to its own requests', async () => {
+    const x = await site();
+    await x.on(true);
+    await x.ask().expect(201);
+    const [r] = await x.list();
+    const other = await site();
+    await send(other.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/decline`, {
+      reason: 'لا',
+    }).expect(404);
+    expect(await other.list()).toEqual([]);
+    await send(x.c.s, 'post', `/v1/hotel/booking-requests/${r!.id}/decline`, {
+      reason: 'ممتلئ',
+    }).expect(200);
+    expect((await x.list())[0]).toMatchObject({ status: 'declined' });
   });
 });

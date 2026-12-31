@@ -45,6 +45,7 @@ export const INVOICE_REFERENCES = {
   're_sales.invoice_id': 'feature',
   're_owner_moves.invoice_id': 'feature',
   'htl_reservations.invoice_id': 'feature',
+  'htl_rent_invoices.invoice_id': 'feature',
   'fl_trips.invoice_id': 'feature',
   'fl_rentals.invoice_id': 'feature',
   'fl_contract_invoices.invoice_id': 'feature',

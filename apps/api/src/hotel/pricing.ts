@@ -1,5 +1,5 @@
 import type { TenantTx } from '@trova/db';
-import { mul, roundToCurrency } from '@trova/money';
+import { add, div, mul, roundToCurrency } from '@trova/money';
 
 export interface Season {
   typeId: string;
@@ -100,3 +100,63 @@ export function rateRuns(rates: string[]): { rate: string; nights: number }[] {
 
 export const roomTotal = (rates: string[], currency: string): string[] =>
   rateRuns(rates).map((r) => roundToCurrency(mul(r.rate, String(r.nights)), currency));
+
+/** The same day of the month, `n` months on; the 31st falls back to the month's last day. */
+export function addMonths(from: Date, n: number): Date {
+  const [y, m, d] = [from.getUTCFullYear(), from.getUTCMonth() + n, from.getUTCDate()];
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, last)));
+}
+
+/** The months of a rented stay, counted from the arrival day. */
+function months(arrival: Date, until: Date): { from: Date; to: Date; days: number }[] {
+  const out = [];
+  for (let k = 0; addMonths(arrival, k) < until; k++) {
+    const from = addMonths(arrival, k);
+    const to = addMonths(arrival, k + 1);
+    out.push({ from, to, days: Math.round((to.getTime() - from.getTime()) / DAY) });
+  }
+  return out;
+}
+
+/** The end of the month of rent that starts at `from`. */
+export function monthEnd(arrival: Date, from: Date): Date {
+  return months(arrival, new Date(from.getTime() + DAY)).at(-1)!.to;
+}
+
+/**
+ * The rent of [from, to): a whole month costs the monthly price, part of one costs its days out of
+ * that month's days.
+ */
+export function rentFor(
+  monthly: string,
+  arrival: Date,
+  from: Date,
+  to: Date,
+  currency: string,
+): string {
+  let total = '0';
+  for (const m of months(arrival, to)) {
+    const start = m.from > from ? m.from : from;
+    const end = m.to < to ? m.to : to;
+    const days = Math.round((end.getTime() - start.getTime()) / DAY);
+    if (days <= 0) continue;
+    total = add(
+      total,
+      days === m.days ? monthly : div(mul(monthly, String(days)), String(m.days), 6),
+    );
+  }
+  return roundToCurrency(total, currency);
+}
+
+/** What each night of a rented stay is worth, for occupancy reports. */
+export function rentNights(monthly: string, arrival: Date, departure: Date): NightRates {
+  const out: NightRates = {};
+  for (const m of months(arrival, departure)) {
+    const each = div(monthly, String(m.days), 6);
+    for (let d = m.from; d < m.to && d < departure; d = new Date(d.getTime() + DAY)) {
+      out[dayText(d)] = each;
+    }
+  }
+  return out;
+}

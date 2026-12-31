@@ -202,7 +202,8 @@ export function EditDialog({ stay, options, onClose, onSaved }: Props & { option
   const [departure, setDeparture] = useState(stay.departure);
   // A booking priced from the list keeps its nights unless a single rate is typed.
   const listed = Boolean(stay.nightRates);
-  const [rate, setRate] = useState(listed ? '' : stay.nightlyRate);
+  const monthly = stay.monthlyRate !== null;
+  const [rate, setRate] = useState(monthly ? stay.monthlyRate! : listed ? '' : stay.nightlyRate);
   const [roomId, setRoom] = useState(stay.roomId);
   const [taxCodeId, setTax] = useState('');
   const free = useLoad(
@@ -228,7 +229,10 @@ export function EditDialog({ stay, options, onClose, onSaved }: Props & { option
         <DialogButtons
           onClose={onClose}
           disabled={
-            busy || departure <= arrival || (rate !== '' && (!isMoney(r) || !(Number(r) > 0)))
+            busy ||
+            departure <= arrival ||
+            (monthly && rate === '') ||
+            (rate !== '' && (!isMoney(r) || !(Number(r) > 0)))
           }
           onSave={() =>
             void save(() =>
@@ -236,7 +240,13 @@ export function EditDialog({ stay, options, onClose, onSaved }: Props & { option
                 method: 'PATCH',
                 body: {
                   departure,
-                  ...(rate === '' || (!listed && r === stay.nightlyRate) ? {} : { nightlyRate: r }),
+                  ...(monthly
+                    ? r === stay.monthlyRate
+                      ? {}
+                      : { monthlyRate: r }
+                    : rate === '' || (!listed && r === stay.nightlyRate)
+                      ? {}
+                      : { nightlyRate: r }),
                   ...(inside ? {} : { arrival }),
                   ...(roomId === stay.roomId ? {} : { roomId }),
                   ...(taxCodeId ? { taxCodeId } : {}),
@@ -272,21 +282,35 @@ export function EditDialog({ stay, options, onClose, onSaved }: Props & { option
           </option>
         ))}
       </SelectField>
-      <SelectField label={tr('الضريبة')} value={taxCodeId} onChange={(e) => setTax(e.target.value)}>
-        <option value="">{tr('بدون تغيير')}</option>
-        {options.taxCodes.map((x) => (
-          <option key={x.id} value={x.id}>
-            {x.nameAr}
-          </option>
-        ))}
-      </SelectField>
-      <Field
-        label={tr('سعر الليلة شامل الضريبة')}
-        hint={listed ? tr('اتركه فارغًا للإبقاء على أسعار الليالي المتفق عليها.') : undefined}
-        inputMode="decimal"
-        value={rate}
-        onChange={(e) => setRate(e.target.value)}
-      />
+      {stay.billedUntil ? (
+        <p className="t-muted">{tr('بعد إصدار فاتورة إيجار لا يتغير السعر ولا الضريبة.')}</p>
+      ) : (
+        <>
+          <SelectField
+            label={tr('الضريبة')}
+            value={taxCodeId}
+            onChange={(e) => setTax(e.target.value)}
+          >
+            <option value="">{tr('بدون تغيير')}</option>
+            {options.taxCodes.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.nameAr}
+              </option>
+            ))}
+          </SelectField>
+          <Field
+            label={monthly ? tr('الإيجار الشهري شامل الضريبة') : tr('سعر الليلة شامل الضريبة')}
+            hint={
+              listed && !monthly
+                ? tr('اتركه فارغًا للإبقاء على أسعار الليالي المتفق عليها.')
+                : undefined
+            }
+            inputMode="decimal"
+            value={rate}
+            onChange={(e) => setRate(e.target.value)}
+          />
+        </>
+      )}
     </Dialog>
   );
 }
@@ -304,6 +328,7 @@ export function CheckoutDialog({
   const accounts = options.branches.find((b) => b.id === stay.branchId)?.accounts ?? [];
   const [accountId, setAccount] = useState(accounts[0]?.id ?? '');
   const [onAccount, setOnAccount] = useState(false);
+  const rentOwed = (stay.rent ?? []).reduce((sum, r) => sum + Number(r.owed), 0);
   const rest = Math.max(0, Number(bill.total) - Number(stay.deposits)).toFixed(2);
   const [amount, setAmount] = useState<string | null>(null);
   const value = latin(amount ?? '0');
@@ -339,6 +364,14 @@ export function CheckoutDialog({
       }
     >
       {error ? <Alert tone="bad" title={error} /> : null}
+      {rentOwed > 0 ? (
+        <Alert
+          tone="bad"
+          title={tr('فواتير إيجار غير محصلة: {amount}', {
+            amount: formatAmount(rentOwed.toFixed(2)),
+          })}
+        />
+      ) : null}
       {early ? (
         <label className="t-row">
           <input
