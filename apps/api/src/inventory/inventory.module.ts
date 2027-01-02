@@ -1,5 +1,8 @@
 import { StorageLocationsController } from './storage-locations.controller.js';
 import { Module } from '@nestjs/common';
+import { InventorySettingsService } from './inventory-settings.service.js';
+import { ItemsService } from './items.service.js';
+import { StockViewsService } from './stock-views.service.js';
 import { AccountingModule } from '../accounting/accounting.module.js';
 import { ApprovalsModule } from '../approvals/approvals.module.js';
 import { AuthModule } from '../auth/auth.module.js';
@@ -26,6 +29,9 @@ import { StockService } from './stock.service.js';
     StockTransfersController,
   ],
   providers: [
+    InventorySettingsService,
+    ItemsService,
+    StockViewsService,
     StockService,
     StockAdjustmentService,
     StockCountService,

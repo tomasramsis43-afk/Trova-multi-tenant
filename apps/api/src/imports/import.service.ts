@@ -14,7 +14,8 @@ import { CrmService } from '../crm/crm.service.js';
 import { companyCountry, lockPayroll } from '../hr/employee.service.js';
 import { EmployeeBody } from '../hr/employees.controller.js';
 import { PayBody, SalaryBody } from '../hr/payroll.controller.js';
-import { ItemBody, lockBarcodes } from '../inventory/inventory.controller.js';
+import { ItemBody } from '../inventory/inventory.schemas.js';
+import { lockBarcodes } from '../inventory/items.service.js';
 import { bothPrices, priceBeforeTax } from '../inventory/item-price.js';
 import {
   StockAdjustmentService,
